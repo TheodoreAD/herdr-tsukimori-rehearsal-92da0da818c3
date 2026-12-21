@@ -7,6 +7,7 @@
     "mods/*/core/**/*.js",
     "mods/*/shared/**/*.js",
     "mods/herdr-sessions/flows/**/*.js",
-    "mods/session-panel/flows/**/*.js"
+    "mods/tsukimori-toolbar/flows/**/*.js",
+    "mods/tsukimori-sidebar/flows/**/*.js"
   ]
 }

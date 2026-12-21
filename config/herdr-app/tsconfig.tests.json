@@ -13,8 +13,9 @@
     "mods/herdr-sessions/core/**/*.js",
     "mods/herdr-sessions/shared/**/*.js",
     "mods/herdr-sessions/flows/**/*.js",
-    "mods/session-panel/core/**/*.js",
-    "mods/session-panel/flows/**/*.js",
-    "mods/session-panel/shared/**/*.js"
+    "mods/tsukimori-toolbar/core/**/*.js",
+    "mods/tsukimori-toolbar/flows/**/*.js",
+    "mods/tsukimori-sidebar/core/**/*.js",
+    "mods/tsukimori-sidebar/flows/**/*.js"
   ]
 }
