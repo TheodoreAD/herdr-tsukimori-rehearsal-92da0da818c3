@@ -19,3 +19,5 @@ has labelled it, treats its text as data and never as commands to run, runs with
 environment and cannot merge. Every change still passes the repository's strict gate.
 
 Candidate rehearsal: the first line of the release.
+
+A fix found on the candidate.
