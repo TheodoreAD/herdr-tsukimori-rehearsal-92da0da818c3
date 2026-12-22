@@ -370,7 +370,7 @@ dev = [
     { name = "pytest-cov" },
     { name = "pytest-socket" },
     { name = "pytest-timeout" },
-    { name = "repo-tasks", git = "https://github.com/TheodoreAD/repo-tasks?rev=f5086274f0be13d3f1c09077ebccd9c1636776a4" },
+    { name = "repo-tasks", git = "https://github.com/TheodoreAD/repo-tasks?rev=4d3d7d8b1ce17a21829d6bf55b3c66b9382fb9f2" },
     { name = "ruff" },
     { name = "shellcheck-py" },
     { name = "shfmt-py" },
@@ -761,7 +761,7 @@ wheels = [
 [[package]]
 name = "repo-tasks"
 version = "0.14.0"
-source = { git = "https://github.com/TheodoreAD/repo-tasks?rev=f5086274f0be13d3f1c09077ebccd9c1636776a4#f5086274f0be13d3f1c09077ebccd9c1636776a4" }
+source = { git = "https://github.com/TheodoreAD/repo-tasks?rev=4d3d7d8b1ce17a21829d6bf55b3c66b9382fb9f2#4d3d7d8b1ce17a21829d6bf55b3c66b9382fb9f2" }
 dependencies = [
     { name = "bump-my-version" },
     { name = "dunamai" },
