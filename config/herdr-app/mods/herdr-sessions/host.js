@@ -9,10 +9,9 @@ import { exists, readdir } from "fs/promises";
 import { exec, hc, home, readTextFile, writeTextFile } from "herdr";
 // biome-ignore lint/style/useNodejsImportProtocol: see above
 import process from "process";
-import { createOsActions } from "./flows/os-actions.js";
-import { HostError } from "./shared/errors.js";
-import { isRecord } from "./shared/json.js";
-import { COMMAND_TIMEOUT_MS, createOsAccess } from "./shared/os-access.js";
+import { HostError } from "./core/errors.js";
+import { isRecord } from "./core/json.js";
+import { COMMAND_TIMEOUT_MS, createOsAccess } from "./flows/os-access.js";
 
 /** @import { Host } from "./flows/host-type.js" */
 
@@ -76,6 +75,5 @@ export function createHost(sleep) {
     listDir: async (path) => ((await exists(path)) ? readdir(path) : []),
     exists: (path) => exists(path),
     ...createOsAccess(run, platform),
-    ...createOsActions(run, platform),
   };
 }

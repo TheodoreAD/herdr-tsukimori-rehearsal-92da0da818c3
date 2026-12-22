@@ -26,7 +26,7 @@ from typing import cast
 from invoke import Context, task
 from invoke.exceptions import Exit
 
-from . import creature_font, deploy, herdr_preview, herdr_shared, util
+from . import creature_font, deploy, herdr_preview, util
 
 _REPO_ROOT = Path(__file__).parent.parent
 APP_HOME = Path.home() / ".config" / "herdr-app"
@@ -46,7 +46,6 @@ _MUNZA = _Source(
     mods=(
         "better-icons/mods/better-icons",
         "better-sidebar/mods/better-sidebar",
-        "better-tabs/mods/better-tabs",
         "better-files/mods/better-files",
         "better-changes/mods/better-changes",
         "better-config/mods/better-config",
@@ -68,23 +67,17 @@ _MOD_ATTRIBUTES = "config/herdr-app/mods-gitattributes"
 # Project grouping in the sidebar: the patch wires it in, and the files it imports are under
 # `config/herdr-app/additions/<mod>/`, so they are readable, testable and redeployed when changed.
 _SIDEBAR_PATCH = "config/herdr-app/patches/better-sidebar-projects.patch"
-# Which panel each space had open, found by folder too, so it survives the new ids a reboot brings.
-_PANELS_PATCH = "config/herdr-app/patches/better-tabs-panel-memory.patch"
 # Added to a mod that lacks them, however long ago it was installed.
 _ADDED_PATCHES = (
     ("better-sidebar", _SIDEBAR_PATCH),
-    ("better-tabs", _PANELS_PATCH),
     # Agent states as forest spirits: each patch swaps the mod's marks for `shared/creature.js`.
     ("better-sidebar", "config/herdr-app/patches/better-sidebar-creatures.patch"),
     # A space's name on its colour, where upstream draws a square with its initial.
     ("better-sidebar", "config/herdr-app/patches/better-sidebar-names.patch"),
-    ("better-tabs", "config/herdr-app/patches/better-tabs-creatures.patch"),
-    # The sidebar lists every tab, so the Estro layout draws none in the bar (`tabs: false` in its props).
-    ("better-tabs", "config/herdr-app/patches/better-tabs-no-strip.patch"),
     ("better-changes", "config/herdr-app/patches/better-changes-creatures.patch"),
 )
 _CREATURE_JS = "config/herdr-app/shared/creature.js"
-_CREATURE_MODS = ("better-sidebar", "better-tabs", "better-changes")
+_CREATURE_MODS = ("better-sidebar", "better-changes")
 # The spirits' pixel maps, and the font `render-creatures` builds from them for the mods.
 _CREATURE_MAPS = "config/herdr-app/creatures.txt"
 # Herdr loads a font file once: a changed font shows after it restarts.
@@ -225,26 +218,6 @@ def render_creatures(c: Context):
 # --- working on a mod of this repo's ----------------------------------------------------------
 
 
-@task
-@util.dev_only
-def sync_shared(_c: Context):
-    """Write the copies of `config/herdr-app/shared/` that each mod of this repo's holds.
-
-    A mod cannot import outside its own folder, so code two mods need is copied into each, under
-    `mods/<mod>/shared/`, as `shared/manifest.toml` lists. Edit the source, run this, and commit
-    the copies with it: `tests/unit/test_herdr_shared.py` (part of `inv quality.precommit`) fails on
-    a copy that differs. A standalone command, never run by the gate itself.
-    """
-    try:
-        changed = herdr_shared.sync()
-    except ValueError as error:
-        raise Exit(f"[herdr] {error}") from error
-    for path in changed:
-        what = "wrote" if path.is_file() else "removed"
-        print(f"[herdr] {what} {path.relative_to(_REPO_ROOT).as_posix()}")
-    print(f"[herdr] {len(changed)} copies changed" if changed else "[herdr] every copy matches its source")
-
-
 @task(help={"mod": "a folder under config/herdr-app/mods"})
 @util.dev_only
 def reload_mod(c: Context, mod: str = "session-panel"):
@@ -317,12 +290,11 @@ def install_mods(c: Context):
     """Install the Estro layout, its mods and this repo's themes into Herdr.
 
     Upstream mods come from the reviewed commits. Start Herdr once first, so it creates its config
-    folder. Never replaces an upstream mod that is
-    already there: delete that mod's folder to reinstall it. Better Sidebar gets the project grouping
-    and Better Tabs the panel memory by folder, and both with Better Changes show agent states as
-    forest spirits, each patched in if not there yet. This repo's own mods
-    (`config/herdr-app/mods/`) are updated on every run. Afterwards, switch to the layout with
-    `herdr-app do layout.switch '{"name":"estro"}'`.
+    folder. Never replaces an upstream mod that is already there: delete that mod's folder to
+    reinstall it. Better Sidebar gets the project grouping, and it and Better Changes show agent
+    states as forest spirits, each patched in if not there yet. This repo's own mods
+    (`config/herdr-app/mods/`, the toolbar among them) are updated on every run. Afterwards, switch
+    to the layout with `herdr-app do layout.switch '{"name":"estro"}'`.
     """
     if not MODS_DIR.is_dir():
         raise Exit(f"[herdr] {MODS_DIR} does not exist — start Herdr once so it creates it, then re-run")
