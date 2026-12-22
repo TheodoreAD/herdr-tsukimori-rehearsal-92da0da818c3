@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+# Nothing here writes anything back to the repository.
+permissions:
+  contents: read
+
+# A newer push supersedes an in-flight run for the same ref instead of racing it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Informational for now: a red run is read and fixed, and blocks nothing. The change that makes this
+    # job required removes this line and adds the job to the branch protection (`inv protect.apply`).
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.0.1
+      - run: uv sync --locked
+      - run: uv run inv javascript.install
+      - run: uv run inv quality.check
