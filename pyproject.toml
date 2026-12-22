@@ -40,4 +40,4 @@ packages = ["tasks"]
 
 [tool.uv.sources]
 # Pinned to a release tag of repo-tasks; a newer release is a one-line change here plus `uv lock`.
-repo-tasks = { git = "https://github.com/TheodoreAD/repo-tasks", tag = "v0.15.0" }
+repo-tasks = { git = "https://github.com/TheodoreAD/repo-tasks", rev = "b58e79416797566501126dca86640a5464e38634" }
