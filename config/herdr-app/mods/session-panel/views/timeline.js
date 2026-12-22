@@ -126,22 +126,43 @@ export function timelineView(panel, t) {
  * @param {import("./types.js").SessionData} d
  */
 function header(panel, t, d) {
-  return h_flex()
-    .px(12)
-    .pt(8)
-    .pb(6)
-    .gap(8)
-    .items_center()
-    .child(
-      div()
-        .flex_1()
-        .min_w(0)
-        .truncate()
-        .font_semibold()
-        .child(d.title ?? "Claude Code session"),
-    )
-    .child(iconButton("unfold-all", "unfold", "Open every turn", t, (cx) => panel.all(true, cx)))
-    .child(iconButton("fold-all", "fold", "Close every turn", t, (cx) => panel.all(false, cx)));
+  return (
+    h_flex()
+      .px(12)
+      .pt(8)
+      .pb(6)
+      .gap(8)
+      .items_center()
+      .child(
+        div()
+          .flex_1()
+          .min_w(0)
+          .truncate()
+          .font_semibold()
+          .child(d.title ?? "Claude Code session"),
+      )
+      // The timeline stays where it is while the session is read again; only this mark says so.
+      .when(panel.problem !== null, (el) =>
+        el.child(
+          h_flex()
+            .id("read-problem")
+            .flex_none()
+            .tooltip(`Could not read the session just now: ${panel.problem}`)
+            .child(icon("cross", t.dim, 11)),
+        ),
+      )
+      .when(panel.reading && panel.problem === null, (el) =>
+        el.child(
+          h_flex()
+            .id("reading")
+            .flex_none()
+            .tooltip("Reading the session…")
+            .child(icon("running", t.dim, 11)),
+        ),
+      )
+      .child(iconButton("unfold-all", "unfold", "Open every turn", t, (cx) => panel.all(true, cx)))
+      .child(iconButton("fold-all", "fold", "Close every turn", t, (cx) => panel.all(false, cx)))
+  );
 }
 
 // The creature a turn's cost picks, saying on hover what it stands for.
@@ -337,7 +358,10 @@ function turnStats(t, turn, running) {
   const count = (kind) => turn.calls.filter((c) => c.kind === kind).length;
   const commands = count("shell");
   const subagents = count("agent");
-  const failed = turn.calls.filter((c) => c.failed).length;
+  // A failed command is shown beside the count of commands it is part of; a failed edit or read has no
+  // such neighbour, so those stay together further on.
+  const failedCommands = turn.calls.filter((c) => c.failed && c.kind === "shell").length;
+  const failedOthers = turn.calls.filter((c) => c.failed && c.kind !== "shell").length;
   const added = turn.files.reduce((n, f) => n + f.added, 0);
   const removed = turn.files.reduce((n, f) => n + f.removed, 0);
   const k = turn.tokens;
@@ -360,6 +384,18 @@ function turnStats(t, turn, running) {
     stats.push(fact(`t-agent-${turn.id}`, "agent", String(subagents), "Subagents", value, kindColor(t, "agent")));
   if (commands)
     stats.push(fact(`t-cmd-${turn.id}`, "terminal", String(commands), "Commands", value, kindColor(t, "shell")));
+  if (failedCommands) {
+    stats.push(
+      fact(
+        `t-cmdfail-${turn.id}`,
+        "failed",
+        String(failedCommands),
+        "Commands that failed, of those counted",
+        value,
+        t.ansi1,
+      ),
+    );
+  }
   if (turn.files.length) {
     stats.push(
       h_flex()
@@ -376,7 +412,9 @@ function turnStats(t, turn, running) {
         ),
     );
   }
-  if (failed) stats.push(fact(`t-fail-${turn.id}`, "failed", String(failed), "Calls that failed", value, t.ansi1));
+  if (failedOthers) {
+    stats.push(fact(`t-fail-${turn.id}`, "failed", String(failedOthers), "Other calls that failed", value, t.ansi1));
+  }
   if (total(k) > 0) {
     const tip = `Tokens: ${compact(k.read)} cache read, ${compact(k.write)} cache write, ${compact(k.in)} new, ${compact(k.out)} out`;
     const by = total(turn.agent_tokens) > 0 ? `; ${compact(total(turn.agent_tokens))} of them by subagents` : "";
