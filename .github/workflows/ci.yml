@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+# Nothing here writes anything back to the repository.
+permissions:
+  contents: read
+
+# A newer push supersedes an in-flight run for the same ref instead of racing it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # The version rules read every tag and the history behind the branch.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.0.1
+      - run: uv sync --locked
+      - run: uv run inv javascript.install
+      - run: uv run inv quality.check
+      # Each rule of the version scheme is a failed check here rather than advice: a development line that does
+      # not follow the last release, a release that is not above it, a version the tag and the file disagree on.
+      - run: uv run inv semver.verify --branch "$BRANCH"
+        env:
+          # A pull request is checked out as a detached merge commit, so the branch is named, not found.
+          BRANCH: ${{ github.head_ref || github.ref_name }}
