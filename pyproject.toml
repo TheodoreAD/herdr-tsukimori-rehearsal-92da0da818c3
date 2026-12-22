@@ -1,6 +1,6 @@
 [project]
 name = "herdr-tsukimori"
-version = "0.2.0rc2"
+version = "0.2.0rc3"
 description = "The tsukimori mods and Estro layout for the Herdr terminal app"
 readme = "README.md"
 license = "MIT"
