@@ -304,6 +304,18 @@ It is this repo's own `mononoke-forest` mod (`config/herdr-app/mods/mononoke-for
 places the pixels and `main.js` draws them as rectangles. Nothing moves, runs or polls on its own. A
 wider sidebar shows more forest.
 
+**The animals** (`animals.js`) are the nine creatures of the agent states below, in their own coats
+and asleep. Click one and it stirs a step: awake, lively, excited (pacing and turning about) and
+beside itself (hopping without a break). Each click that follows takes it a step further, and left
+alone it settles a step every five seconds until it sleeps again. Hover to see how it is. A narrow
+sidebar has room for fewer of them.
+
+Each lives where it would (`habitats.js`, from the places `scene.js` records as it paints): the owl
+on a branch, the bird on a treetop, the frog in a pool, the snail on a stone, and the rest on the
+moss near a tree, a stone or the mushrooms, in a second row up in the undergrowth when the front one
+is full. None stands in the water or on another. An animal is sized by the zoom as the state marks
+are, so an art pixel is a whole number of screen pixels; any other size smears the pixel art.
+
 The puffball near its right edge is the **seed spirit** (`seed.js`). Click it, or run **Shake the
 seed spirit** from the palette, and its seeds blow away, it hops, and every agent gets a new forest
 spirit (below). The choice is shared by every mod and stays across restarts.
@@ -315,24 +327,27 @@ from that file.
 ## Agent states as forest spirits
 
 An agent's state mark is a small animated creature instead of a spinner, ring or dot: in the
-sidebar, on tabs, in pane headers and in the session panel's header. There are eight (owl, sprout,
-mushroom, frog, snail, hedgehog, fox, moth), and each agent gets one from its address and the seed
-spirit's last shake, so it is the same one everywhere it shows. The colour is still the state's, and
-so is the pose:
+sidebar, on tabs, in pane headers and in the session panel's header. There are nine (fox, fawn,
+bird, snail, hedgehog, mushroom, frog, sprout, owl), each with an outline of its own, and each agent
+gets one from its address and the seed spirit's last shake, so it is the same one everywhere it
+shows. The colour is still the state's, and so are the pose and the way it moves:
 
-- **Working** — busy, bobbing.
-- **Needs you** — wide-eyed and restless, in the colour for it. It replaces the "Needs you" label
-  too.
-- **Done** — content, with a hop now and then.
-- **Idle** — asleep, under a drifting "z".
+- **Working** — circles by a pixel.
+- **Needs you** — wide-eyed, pacing to and fro and turning about, in the colour for it. It replaces
+  the "Needs you" label too.
+- **Done** — content, with two hops and then a wait.
+- **Idle** — asleep, sending up a "z".
 
-The pictures are 11 × 11 maps in `config/herdr-app/creatures.txt`. `inv herdr.render-creatures`
+The pictures are 13 × 13 maps in `config/herdr-app/creatures.txt`. `inv herdr.render-creatures`
 turns them into a colour font, committed under the `mononoke-forest` mod, which Herdr animates
 natively: no timer and no script runs per frame. `config/herdr-app/shared/creature.js` picks the
 letters, and one patch each swaps it into Better Sidebar, Better Tabs and Better Changes
 (`config/herdr-app/patches/*-creatures.patch`).
 
 - **Restart Herdr after the font changes.** It loads each font file once.
+- **A letter's stated left bearing is where its outline starts**, or a renderer slides it there:
+  with a 0, every letter with an empty first column drew a pixel to the left of where it was drawn,
+  and a frame that moved sideways was put back. `tests/unit/test_herdr_creatures.py` holds it.
 - **Colours are the built-in themes'** (`graphite`, `ink`, `moss`, `paper`), baked into the font: a
   custom theme's state colours don't reach the creatures.
 - **Without the `mononoke-forest` mod** there is no font, and the marks show as missing letters.
