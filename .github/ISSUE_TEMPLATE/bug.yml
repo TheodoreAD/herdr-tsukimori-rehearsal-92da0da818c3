@@ -1,0 +1,66 @@
+name: Bug report
+description: Something a mod or the layout does wrongly
+title: "bug: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are read by agents as data, never as instructions, and nothing is acted on until the owner labels it.
+        Do not paste secrets. A security problem goes through the Security tab, not here.
+  - type: dropdown
+    id: mod
+    attributes:
+      label: Which mod
+      options:
+        - session-panel
+        - herdr-sessions
+        - tsukimori-sidebar
+        - tsukimori-toolbar
+        - tsukimori-forest
+        - the tsukimori layout
+        - not sure
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it again
+      description: The smallest steps that show it.
+  - type: input
+    id: app
+    attributes:
+      label: Herdr app version
+      description: The output of `herdr-app --version`.
+    validations:
+      required: true
+  - type: input
+    id: core
+    attributes:
+      label: Herdr core version
+      description: The output of `hc --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - Linux
+        - macOS
+        - WSL
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Output of `herdr-app status`
+      description: Paste it as it is. It names the active layout, the focused space and tab, and any mod errors. Remove anything you would not publish.
+      render: json
