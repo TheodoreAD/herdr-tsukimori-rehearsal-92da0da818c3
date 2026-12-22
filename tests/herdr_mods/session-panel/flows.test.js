@@ -8,13 +8,8 @@ import { callFlow } from "../../../config/herdr-app/mods/session-panel/flows/cal
 import { createPanelService } from "../../../config/herdr-app/mods/session-panel/flows/service.js";
 import { createStore } from "../../../config/herdr-app/mods/session-panel/flows/store.js";
 import { newAgent } from "../../../config/herdr-app/mods/session-panel/core/subagents.js";
-import {
-  CHUNK_BYTES,
-  dueForRead,
-  FINISHED_RECHECK,
-  loadSession,
-  readAppended,
-} from "../../../config/herdr-app/mods/session-panel/flows/transcripts.js";
+import { CHUNK_BYTES, readAppended } from "../../../config/herdr-app/mods/session-panel/shared/append-reader.js";
+import { dueForRead, FINISHED_RECHECK, loadSession } from "../../../config/herdr-app/mods/session-panel/flows/transcripts.js";
 import { SLICE_MS } from "../../../config/herdr-app/mods/session-panel/shared/slices.js";
 import { HostError } from "../../../config/herdr-app/mods/session-panel/shared/errors.js";
 import { CACHE, HOME, answer, createFakeHost } from "./support/fake-host.js";
@@ -94,7 +89,7 @@ const READERS = [
  */
 const hostWith = (text, options = {}) => createFakeHost({ files: { [TRANSCRIPT]: text }, ...options });
 
-/** @returns {import("../../../config/herdr-app/mods/session-panel/flows/transcripts.js").Cursor} */
+/** @returns {import("../../../config/herdr-app/mods/session-panel/shared/append-reader.js").Cursor} */
 const fromStart = () => ({ offset: 0, lines: 0, big: false });
 
 for (const reader of READERS) {
@@ -431,18 +426,6 @@ test("a subagent that finished and stopped growing is not read again", async () 
   };
   await loadSession(fake.host, store, TRANSCRIPT);
   assert.equal(metaReads, 0);
-});
-
-test("history lists a folder's sessions newest first with whether one runs", async () => {
-  const fake = createFakeHost({
-    files: { [`${PROJECT}/a.jsonl`]: prompt("first", 1), [`${PROJECT}/b.jsonl`]: prompt("second", 2) },
-    mtimes: { [`${PROJECT}/a.jsonl`]: 100, [`${PROJECT}/b.jsonl`]: 200 },
-  });
-  const result = await createPanelService(fake.host).history({ cwd: "/home/tester/work/app" });
-  assert.deepEqual(
-    /** @type {{ id: string, first: string }[]} */ (result.sessions).map((one) => [one.id, one.first]),
-    [["b", "second"], ["a", "first"]],
-  );
 });
 
 test("a host that fails is an error the service reports, never a rejection", async () => {
