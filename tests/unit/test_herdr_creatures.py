@@ -3,6 +3,9 @@ config/herdr-app/shared/creature.js, which picks letters from that font. The las
 skipped where node is absent.
 """
 
+# fontTools ships no type stubs.
+# pyright: reportMissingTypeStubs=false
+
 import itertools
 import json
 import shutil

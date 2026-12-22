@@ -1,0 +1,5 @@
+# This repo's ruff config. Owned by this repo: `configs.pull` never rewrites it. The shipped
+# profile it extends is `.repo-tasks/ruff-base.toml`, so a profile change reaches this repo through a pull
+# and a local choice is written here. `ignore` and the `extend-*` keys add to the profile; `select`,
+# `per-file-ignores`, `exclude` and the whole `banned-api` table replace it, so restate all of one.
+extend = ".repo-tasks/ruff-base.toml"
