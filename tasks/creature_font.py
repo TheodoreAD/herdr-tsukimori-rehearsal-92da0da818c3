@@ -9,6 +9,10 @@ and frame. `config/herdr-app/shared/creature.js` computes the same code points.
 `fontTools` is imported inside `build`, so importing `tasks` needs no dev dependency.
 """
 
+# fontTools ships no type stubs, so everything it returns is unknown to the checker.
+# pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
+# pyright: reportUnknownArgumentType=false
+
 from io import BytesIO
 
 FAMILY = "Tsukimori Spirits"

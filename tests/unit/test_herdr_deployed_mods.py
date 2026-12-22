@@ -1,13 +1,10 @@
-"""This repo's own Herdr mods, deployed the way `inv herdr.install_mods` deploys them, then checked by
+"""This repo's own Herdr mods, deployed the way `inv herdr.reload-mod` deploys them, then checked by
 the real `herdr-app check`.
 
-`test_herdr.py` records the `herdr-app check` command instead of running it, because most of what
-`install_mods` does needs the network. The deploy of this repo's own files does not, and what it
-produces is what the app loads: the synced `shared/` copies, the spirit copied in beside the views,
-the `mod.json`. A mod that passes the Node tests can still fail here (a module the engine cannot
-resolve, a file the deploy left out), so this is the one test that loads the deployed folder in
-Herdr's own engine. Skipped where `herdr-app` is not installed.
-"""
+What a deploy of this repo's own files produces is what the app loads: the synced `shared/` copies, the
+spirit copied in beside the views, the `mod.json`. A mod that passes the Node tests can still fail here
+(a module the engine cannot resolve, a file the deploy left out), so this is the one test that loads the
+deployed folder in Herdr's own engine. Skipped where `herdr-app` is not installed."""
 
 import shutil
 import subprocess
@@ -29,10 +26,8 @@ def deployed(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(herdr, "APP_HOME", home)
         patch.setattr(herdr, "MODS_DIR", home / "mods")
-        patch.setattr(deploy, "_MANIFEST", home / "state" / "deployed.json")
         for managed in herdr.managed_files():
-            managed.path.parent.mkdir(parents=True, exist_ok=True)
-            deploy.deploy(managed)
+            _ = deploy.deploy(managed)
         yield home
 
 

@@ -12,7 +12,7 @@ import pytest
 from invoke import Context
 from invoke.exceptions import Exit
 
-from tasks import herdr, herdr_shared, util
+from tasks import herdr, herdr_shared
 
 
 def test_every_copy_in_the_repo_matches_its_source():
@@ -157,13 +157,9 @@ def test_the_task_says_what_it_wrote_and_the_command_refuses_with_the_reason(
         herdr.sync_shared(Context())
 
 
-def test_the_task_is_development_only_so_the_shim_does_not_publish_it():
-    assert util.is_dev_only(herdr.sync_shared)
-
-
-def test_install_mods_and_deploy_status_cover_every_copy_without_a_special_case():
+def test_a_deploy_covers_every_copy_without_a_special_case():
     """The copies are ordinary files of a mod's folder, so the deploy that copies the folder carries
-    them and `deploy.status` can tell when one drifted."""
+    them."""
     deployed = {managed.source for managed in herdr.managed_files()}
 
     for path in herdr_shared.expected_copies():

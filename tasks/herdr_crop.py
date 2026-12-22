@@ -2,7 +2,7 @@
 `uv run --with pillow`, so the repo needs no imaging dependency."""
 
 # Pillow exists only in that run, so the checkers can't see it.
-# pyright: reportMissingImports=false, reportUnknownMemberType=false, reportUnknownVariableType=false
+# pyright: reportMissingImports=false, reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
 # pyrefly: ignore-errors[missing-import]
 
 import sys
