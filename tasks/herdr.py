@@ -83,12 +83,10 @@ _ADDED_PATCHES = (
 )
 _CREATURE_JS = "config/herdr-app/shared/creature.js"
 _CREATURE_MODS = ("better-sidebar", "better-tabs", "better-changes")
-# This repo's own mods that draw agent states too: they import the module without a patch.
-_OWN_CREATURE_MODS = ("session-panel",)
 # The spirits' pixel maps, and the font `render-creatures` builds from them for the mods.
 _CREATURE_MAPS = "config/herdr-app/creatures.txt"
 # Herdr loads a font file once: a changed font shows after it restarts.
-_CREATURE_FONT = "config/herdr-app/mods/mononoke-forest/fonts/mononoke-spirits.ttf"
+_CREATURE_FONT = "config/herdr-app/mods/tsukimori-forest/fonts/tsukimori-spirits.ttf"
 # Better Changes draws every changed file at once and Herdr interrupts a slow render, so a repo
 # with a few hundred changes hangs the panel; 100 is the README's value.
 _CHANGES_FILE_LIMIT = 100
@@ -158,7 +156,7 @@ def managed_files() -> list[deploy.Managed]:
             source=_CREATURE_JS,
             mechanism=deploy.Mechanism.MANAGED_FILE,
         )
-        for mod in (*_CREATURE_MODS, *_OWN_CREATURE_MODS)
+        for mod in _CREATURE_MODS
     ]
     additions = _REPO_ROOT / "config" / "herdr-app" / "additions"
     added = [

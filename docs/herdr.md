@@ -296,13 +296,20 @@ A space is named by its folder, whole, on a muted chip in the space's colour, wh
 draws a square with the initial. A project's header is a divider: its name between two lines, with
 no fill.
 
-## Mononoke forest
+## Tsukimori forest
 
 A small pixel-art forest at the foot of the Estro sidebar: trees, moss, pools of a stream and
 fireflies, on whatever colour the theme gives the sidebar, with a second, paler set for light mode.
-It is this repo's own `mononoke-forest` mod (`config/herdr-app/mods/mononoke-forest/`): `scene.js`
-places the pixels and `main.js` draws them as rectangles. Nothing moves, runs or polls on its own. A
+It is this repo's own `tsukimori-forest` mod (`config/herdr-app/mods/tsukimori-forest/`): `scene.js`
+places the pixels and `main.js` draws them as rectangles. No script runs or polls on its own. A
 wider sidebar shows more forest.
+
+**The fireflies** (`fireflies.js`) swell and fade over three to six seconds and wander a few pixels
+over nine to sixteen, each at its own pace so they drift out of step. **The kodama** (`kodama.js`)
+are small pale tree spirits, one among the leaves of each tree: a soft glow that swells and fades, a
+slow bob and sway, and a hop and flare when clicked. Both move by native loops (`.loop`), which keep
+the window redrawing at about 30 frames a second while the forest is on screen; the script itself is
+idle between clicks. The animals keep clear of the kodama (`habitats.js`).
 
 **The animals** (`animals.js`) are the nine creatures of the agent states below, in their own coats
 and asleep. Click one and it stirs a step: awake, lively, excited (pacing and turning about) and
@@ -327,10 +334,11 @@ from that file.
 ## Agent states as forest spirits
 
 An agent's state mark is a small animated creature instead of a spinner, ring or dot: in the
-sidebar, on tabs, in pane headers and in the session panel's header. There are nine (fox, fawn,
-bird, snail, hedgehog, mushroom, frog, sprout, owl), each with an outline of its own, and each agent
-gets one from its address and the seed spirit's last shake, so it is the same one everywhere it
-shows. The colour is still the state's, and so are the pose and the way it moves:
+sidebar, on tabs and in pane headers. The session panel's header has none: the window's own title
+already shows it. There are nine (fox, fawn, bird, snail, hedgehog, mushroom, frog, sprout, owl),
+each with an outline of its own, and each agent gets one from its address and the seed spirit's last
+shake, so it is the same one everywhere it shows. The colour is still the state's, and so are the
+pose and the way it moves:
 
 - **Working** — circles by a pixel.
 - **Needs you** — wide-eyed, pacing to and fro and turning about, in the colour for it. It replaces
@@ -339,7 +347,7 @@ shows. The colour is still the state's, and so are the pose and the way it moves
 - **Idle** — asleep, sending up a "z".
 
 The pictures are 13 × 13 maps in `config/herdr-app/creatures.txt`. `inv herdr.render-creatures`
-turns them into a colour font, committed under the `mononoke-forest` mod, which Herdr animates
+turns them into a colour font, committed under the `tsukimori-forest` mod, which Herdr animates
 natively: no timer and no script runs per frame. `config/herdr-app/shared/creature.js` picks the
 letters, and one patch each swaps it into Better Sidebar, Better Tabs and Better Changes
 (`config/herdr-app/patches/*-creatures.patch`).
@@ -350,7 +358,7 @@ letters, and one patch each swaps it into Better Sidebar, Better Tabs and Better
   and a frame that moved sideways was put back. `tests/unit/test_herdr_creatures.py` holds it.
 - **Colours are the built-in themes'** (`graphite`, `ink`, `moss`, `paper`), baked into the font: a
   custom theme's state colours don't reach the creatures.
-- **Without the `mononoke-forest` mod** there is no font, and the marks show as missing letters.
+- **Without the `tsukimori-forest` mod** there is no font, and the marks show as missing letters.
 - **To go back to the plain marks**, delete the three patched mods' folders, drop their `-creatures`
   lines from `tasks/herdr.py`, and run `inv herdr.install-mods`.
 
@@ -369,7 +377,7 @@ inv herdr.shot --region panel                      # a cropped, scaled picture o
 (`tests/herdr_panel/`) and its real Python helper, and checks every builder method against the
 running app's `gpui-kit.d.ts`. `tests/unit/test_session_panel_ui.py` drives the same harness. To act
 in the real window, a mod listens with `nextCommand()`, so `herdr-app do session-panel.unfold` or
-`mononoke-forest.shake` does what a click would.
+`tsukimori-forest.shake` does what a click would.
 
 ## Themes
 
@@ -381,10 +389,10 @@ only while that layout is active. The [gallery](https://herdr.dev/gallery) has c
 none are installed.
 
 This repo ships two of its own in `config/herdr-app/themes/`, installed by `inv herdr.install-mods`:
-`mononoke`, a dark forest, and `mononoke-mist`, a pale morning one. `app.theme` sets the half of the
-layout's theme that matches the theme's lightness, so choosing both keeps light and dark following
-the system. `herdr-app do app.theme '{"name":"graphite"}'` and `'{"name":"paper"}'` go back to what
-Estro started with.
+`tsukimori`, a dark forest, and `tsukimori-mist`, a pale morning one. `app.theme` sets the half of
+the layout's theme that matches the theme's lightness, so choosing both keeps light and dark
+following the system. `herdr-app do app.theme '{"name":"graphite"}'` and `'{"name":"paper"}'` go
+back to what Estro started with.
 
 ## Estro layout and mods
 

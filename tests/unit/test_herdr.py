@@ -95,7 +95,6 @@ def test_install_mods_updates_this_repos_own_mod_but_not_an_upstream_one(app_hom
     (own / "herdr-sessions" / "mod.json").write_text('{"v": 1}\n', encoding="utf-8")
     monkeypatch.setattr(herdr, "_OWN_MODS_DIR", own)
     monkeypatch.setattr(herdr, "_CREATURE_MODS", ())  # its source is not in the stand-in repo
-    monkeypatch.setattr(herdr, "_OWN_CREATURE_MODS", ())
     monkeypatch.setattr(herdr, "_REPO_ROOT", tmp_path)
     monkeypatch.setattr(deploy, "_REPO_ROOT", tmp_path)
     (tmp_path / "config" / "herdr-app" / "layouts").mkdir(parents=True)
@@ -200,7 +199,7 @@ def test_a_patch_applies_to_a_crlf_mod_whatever_git_is_set_to(app_home, tmp_path
 def test_install_mods_puts_this_repos_themes_where_herdr_lists_them(app_home):
     herdr.install_mods(_Recorder(app_home / "mods"))
 
-    assert sorted(p.name for p in (app_home / "themes").iterdir()) == ["mononoke-mist.json", "mononoke.json"]
+    assert sorted(p.name for p in (app_home / "themes").iterdir()) == ["tsukimori-mist.json", "tsukimori.json"]
 
 
 def _contrast(a: str, b: str) -> float:
