@@ -40,4 +40,4 @@ packages = ["tasks"]
 
 [tool.uv.sources]
 # Pinned to a commit of repo-tasks until its next release is tagged; then this becomes 	ag = "vX.Y.Z".
-repo-tasks = { git = "https://github.com/TheodoreAD/repo-tasks", rev = "f5086274f0be13d3f1c09077ebccd9c1636776a4" }
+repo-tasks = { git = "https://github.com/TheodoreAD/repo-tasks", rev = "4d3d7d8b1ce17a21829d6bf55b3c66b9382fb9f2" }
