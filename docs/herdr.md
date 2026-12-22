@@ -149,13 +149,27 @@ kind (yellow commands, green edits, blue lookups, purple subagents, red failures
 runs; click a segment to open that call. The thin bar at the foot of the card is its share of tokens
 beside the heaviest turn shown: cache read, cache write, new input, output.
 
-**An open card** is a tree: Commands, Files (grouped by folder), Explored (reads, searches, web),
-Subagents, Other and the Reply. The lists start open; a long one shows its first and last rows (six
-for files), and `⋯ N more` shows the rest. Every row opens. A command shows what was run and the
-start of its output, with buttons to copy either and to open the whole output in a window with
-selection; a file shows the lines each edit changed. The two arrows in the header open or close
-every turn, and the palette also has **open the latest command and edit** and **the latest command's
-output in a window** (bind `session-panel.latest` or `.output` in `keys.json` for a key).
+**An open card** is a tree: the Reply first, as the account of the turn, then Subagents, Commands,
+Files (grouped by folder), Explored (reads, searches, web) and Other. The lists start open; a long
+one shows its first and last rows (six for files), and `⋯ N more` shows the rest. Every row opens. A
+file shows the lines each edit changed, and its bar how large the change is, on one scale that fills
+at 1,000 lines. The two arrows in the header open or close every turn, and the palette also has
+**open the latest command and edit**, **open the latest subagent** and **the latest command's output
+in a window** (bind `session-panel.latest`, `.subagent` or `.output` in `keys.json` for a key).
+
+**A command is drawn as its steps**, one chip a line, with the `|`, `&&` or `||` that joins it in
+the margin (hover it for what it means). Blocks and `case` arms are indented, and redirects stand on
+their own ground. A here-string, a heredoc or a program given to `python -c` or `bash -lc` is a
+block under the step that takes it, highlighted as Python, PowerShell or Bash; a commit message is
+shown as prose. A block shows its first six lines and `⋯ N more lines` opens all of it in place, as
+`⋯ N more steps` does for a long chain. A row that runs a script says so with a `py`, `ps` or `sh`
+tag. Under the steps is the start of the output, with buttons to copy either and to open the whole
+in a window.
+
+**A subagent opens** to its kind, model, time and tokens, what it was asked (`⋯ N more lines` shows
+all of a long request), every call it made (each opening like the session's own) and the report it
+came back with. It reads as running until its own transcript says it has ended, not merely been
+launched.
 
 "In" is everything the model read, most of it usually from the cache. The counts are what the API
 reported to Claude Code, so a call it does not record, such as writing a compaction summary, is

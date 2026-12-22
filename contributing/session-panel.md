@@ -59,6 +59,17 @@ only as a nice to have that leaves the theme's major colours alone.
 - **Every section starts open and a long list is cut in the middle** (the user, 2026-12-20: "an
   ellipsis, to expand when many are visible"): a turn's first commands say what it set out to do and
   its last ones where it got.
+- **A shell command is split for reading, in the helper** (`shell_layout.py`), not in the mod (the
+  user, 2026-12-20: chained commands "on separate lines", with pipes and redirects highlighted, and
+  "highlighting if it's running a python or powershell or bas script"). It is a lexer and a line
+  splitter of our own, not a shell parser: it needs no dependency, it never fails on a command cut
+  short, and being wrong costs a badly broken line, not a wrong run. The shapes it handles were
+  taken from the commands this repo's sessions really ran.
+- **A script tag means the command runs one**: an interpreter or a script file in command position,
+  or given to a launcher or `&`. `git add x.py` and `rg python` have none.
+- **A turn's order is the reply, then subagents, then the rest** (the user, 2026-12-20: "the
+  subagents should be at the top"; and the replies "should be the first thing before the details,
+  like subagents and commands and files, since that's the record of what's actually going on").
 - **The mod's own icons** (`icons/`), not a Nerd Font: the panel then needs no particular font.
 - **The mononoke share is small**: the sprig between turns and the agent's spirit in the header.
 
@@ -81,6 +92,11 @@ spirit passed there while the sidebar's creatures never changed.
 - **The low bits of an FNV hash depend only on the low bits of its input.** `hash % 8` picked each
   creature, so a salt could deal only 8 different casts, one of them the old one. `creature.js`
   mixes the salted hash before taking it.
+- **A background subagent's tool result arrives at its launch** and says only that it was launched.
+  Its report is in its own transcript under `<session>/subagents/`, and whether it still runs is in
+  the `.meta.json` beside it.
+- **A subagent's transcript opens with attachments copied from the session**, keeping their times.
+  Its clock starts at its first `user` or `assistant` record.
 - **One model call writes a transcript record per block of its answer**, each repeating its token
   usage. Counted per record, a session reads about three times too high.
 

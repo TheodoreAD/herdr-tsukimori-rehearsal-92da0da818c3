@@ -5,6 +5,7 @@ import { div } from "gpui-kit";
 import { h_flex, TextView, v_flex } from "gpui-base";
 import { agents, theme } from "herdr";
 import { creature } from "./creature.js";
+import { languageTag, scriptView, toggle } from "./script.js";
 import { sprig } from "./sprigs.js";
 import { clock, codeFont, compact, day, duration, hash, icon, iconButton, input, KIND_ICON, kindColor, stat, tint, total } from "./ui.js";
 
@@ -16,14 +17,17 @@ const INLINE_LINES = 14; // lines of an output shown in place; the dialog has th
 const INLINE_ASKED = 8; // and of what was asked: a script would otherwise bury what it printed
 const INLINE_CHARS = 420; // the same for one very long line, which wraps into many
 const INLINE_DIFF = 40;
+const BAR_WIDTH = 60; // px of a file's change bar
+const FULL_CHANGE = 1000; // lines that fill it
 const IDLE_GAP = 120; // seconds between two turns worth saying
 const STRIP_RUNS = 60; // the newest runs of tool calls drawn in one strip
 
+// In the order a turn shows them: what was handed off first, as it is the most of a turn's work.
 const SECTIONS = [
+  { key: "agent", title: "Subagents", icon: "agent", kinds: ["agent"] },
   { key: "shell", title: "Commands", icon: "terminal", kinds: ["shell"] },
   { key: "files", title: "Files", icon: "folder", kinds: ["edit"] },
   { key: "look", title: "Explored", icon: "search", kinds: ["read", "search", "web"] },
-  { key: "agent", title: "Subagents", icon: "agent", kinds: ["agent"] },
   { key: "other", title: "Other", icon: "other", kinds: ["ask", "other"] },
 ];
 const sectionOf = (kind) => SECTIONS.find((s) => s.kinds.includes(kind));
@@ -119,12 +123,12 @@ function delimiter(panel, t, turn, older) {
     .pt(10)
     .pb(4)
     .gap(8)
-    .items_end()
+    .items_center()
     .text_size(11)
     .text_color(t.dim)
     .child(sprig(hash(turn.id)))
     .child(div().flex_none().child(newDay ? `${day(turn.start)}  ${clock(turn.start)}` : clock(turn.start)))
-    .child(div().flex_1().h(1).mb(6).bg(t.border))
+    .child(div().flex_1().h(1).bg(t.border))
     .when(idle >= IDLE_GAP, (el) => el.child(stat(`idle-${turn.id}`, "moon", duration(idle), "Quiet since the turn before", t.dim)));
 }
 
@@ -253,9 +257,13 @@ function strip(panel, t, turn) {
 function weight(t, turn, heaviest) {
   const k = turn.tokens;
   const part = (n, color) => div().flex_1().flex_grow(n).h(2).min_w(n > 0 ? 2 : 0).bg(color);
+  // The only words for this bar: nothing about it says what it measures.
+  const tip = `Tokens of this turn beside the heaviest one shown: ${compact(k.read)} cache read, ${compact(k.write)} cache write, ${compact(k.in)} new input, ${compact(k.out)} output`;
   return h_flex()
+    .id(`weight-${turn.id}`)
+    .tooltip(tip)
     .w_full()
-    .h(2)
+    .h(3)
     .bg(t.border)
     .child(part(k.read, tint(t.ansi4, "70") ?? t.dim))
     .child(part(k.write, t.ansi5))
@@ -291,8 +299,53 @@ const branch = (t, children) => v_flex().ml(9).pl(7).border_l(1).border_color(t.
 
 const badge = (t, text) => div().flex_none().px(5).rounded(7).bg(t.raised).text_size(10.5).text_color(t.muted).child(String(text));
 
+const markdown = (key, text) => div().id(key).py(2).min_w(0).child(TextView.markdown(`md-${key}`, text).w_full().min_w(0).scrollable(false).selectable(true));
+
+// What was said in the turn before its last reply, folded under it, newest first.
+function earlier(panel, t, turn) {
+  const said = turn.earlier ?? [];
+  if (!said.length) return [];
+  const key = `${turn.id}:earlier`;
+  const open = panel.isOpen(key, false);
+  const count = said.length === 1 ? "1 earlier reply" : `${said.length} earlier replies`;
+  const nodes = [ellipsis(t, `more-${key}`, open ? "⌃" : "⋯", count, (cx) => panel.toggle(key, open, cx))];
+  if (open) {
+    said.forEach((reply, i) => {
+      nodes.push(
+        v_flex()
+          .id(`said-${turn.id}-${i}`)
+          .min_w(0)
+          .pl(8)
+          .border_l(1)
+          .border_color(t.border)
+          .text_color(t.muted)
+          .child(div().text_size(10.5).text_color(t.dim).child(clock(reply.at)))
+          .child(markdown(`said-${turn.id}-${i}-text`, reply.text)),
+      );
+    });
+  }
+  return nodes;
+}
+
 function tree(panel, t, turn) {
   const body = v_flex().px(8).py(6).text_size(12).border_t(1).border_color(t.border).min_w(0);
+  // The reply first: it is the account of the turn, and the rest is its detail.
+  if (turn.reply) {
+    const key = `${turn.id}:reply`;
+    const open = panel.isOpen(key, true);
+    body.child(
+      row(`sec-${key}`, t, {
+        open,
+        name: "reply",
+        color: t.muted,
+        main: open ? div().font_medium().child("Reply") : div().flex_1().min_w(0).truncate().text_color(t.muted).child(turn.reply.split("\n")[0]),
+        onClick: (cx) => panel.toggle(key, open, cx),
+      }),
+    );
+    if (open) {
+      body.child(branch(t, [markdown(`reply-${turn.id}`, turn.reply), ...earlier(panel, t, turn)]));
+    }
+  }
   for (const section of SECTIONS) {
     let calls = turn.calls.filter((c) => section.kinds.includes(c.kind));
     // A file that was changed has its row from the turn's file list; only failed edits need one here.
@@ -323,22 +376,6 @@ function tree(panel, t, turn) {
       continue;
     }
     body.child(branch(t, truncated(panel, t, allKey, calls, (c) => callNode(panel, t, c))));
-  }
-  if (turn.reply) {
-    const key = `${turn.id}:reply`;
-    const open = panel.isOpen(key, true);
-    body.child(
-      row(`sec-${key}`, t, {
-        open,
-        name: "reply",
-        color: t.muted,
-        main: open ? div().font_medium().child("Reply") : div().flex_1().min_w(0).truncate().text_color(t.muted).child(turn.reply.split("\n")[0]),
-        onClick: (cx) => panel.toggle(key, open, cx),
-      }),
-    );
-    if (open) {
-      body.child(branch(t, [div().id(`reply-${turn.id}`).py(2).min_w(0).child(TextView.markdown(`md-${turn.id}`, turn.reply).w_full().min_w(0).scrollable(false).selectable(true))]));
-    }
   }
   return body;
 }
@@ -435,15 +472,24 @@ function lineCounts(t, added, removed) {
     .when(removed > 0, (el) => el.child(div().text_color(t.ansi1).child(`−${removed}`)));
 }
 
-// Five squares, green for the share of added lines and red for the share removed.
-function squares(t, added, removed) {
+// How large a change is, on one scale for every file: full at FULL_CHANGE lines. The length grows
+// with lines to the power 0.4, so 1, 10, 100 and 1000 lines all look different; its green and red
+// parts are the shares of added and removed lines.
+function changeBar(t, key, added, removed) {
   const lines = added + removed;
-  const green = lines ? Math.max(added ? 1 : 0, Math.round((5 * added) / lines)) : 0;
-  const red = lines ? Math.min(5 - green, Math.max(removed ? 1 : 0, Math.round((5 * removed) / lines))) : 0;
+  const length = lines ? Math.max(3, Math.round(BAR_WIDTH * Math.min(1, lines / FULL_CHANGE) ** 0.4)) : 0;
+  const red = removed ? Math.max(1, Math.round((length * removed) / lines)) : 0;
   return h_flex()
+    .id(key)
     .flex_none()
-    .gap(1)
-    .children([0, 1, 2, 3, 4].map((i) => div().w(5).h(8).rounded(1).bg(i < green ? t.ansi2 : i < green + red ? t.ansi1 : t.border)));
+    .w(BAR_WIDTH)
+    .h(6)
+    .rounded(3)
+    .overflow_hidden()
+    .bg(t.border)
+    .tooltip(`${added} added, ${removed} removed`)
+    .child(div().flex_none().h(6).w(added ? Math.max(1, length - red) : 0).bg(t.ansi2))
+    .child(div().flex_none().h(6).w(red).bg(t.ansi1));
 }
 
 function fileNode(panel, t, turn, f) {
@@ -459,7 +505,7 @@ function fileNode(panel, t, turn, f) {
         name: "file",
         color: t.muted,
         main: div().flex_1().min_w(0).truncate().child(f.name),
-        trailing: [lineCounts(t, f.added, f.removed), squares(t, f.added, f.removed)],
+        trailing: [lineCounts(t, f.added, f.removed), changeBar(t, `bar-${key}`, f.added, f.removed)],
         onClick: (cx) => panel.openCalls(key, open, calls, cx),
       }),
     );
@@ -476,6 +522,8 @@ function callNode(panel, t, call) {
   }
   main.child(div().flex_1().min_w(0).truncate().text_color(failed ? t.ansi1 : t.muted).child(call.desc || call.label));
   const trailing = [];
+  for (const lang of call.runs ?? []) trailing.push(languageTag(t, lang));
+  if (call.agent?.model) trailing.push(badge(t, call.agent.model));
   if (!call.done) trailing.push(icon("running", t.working, 11));
   if (failed) trailing.push(icon("cross", t.ansi1, 11));
   const node = v_flex()
@@ -491,7 +539,7 @@ function callNode(panel, t, call) {
         onClick: (cx) => panel.openCalls(call.id, open, [call], cx),
       }),
     );
-  if (open) node.child(detail(panel, t, call));
+  if (open) node.child(call.agent ? subagent(panel, t, call) : detail(panel, t, call));
   return node;
 }
 
@@ -517,13 +565,18 @@ function codeBlock(t, key, text, color, buttons = []) {
     .when(buttons.length > 0, (el) => el.child(h_flex().absolute().top(4).right(4).children(buttons)));
 }
 
-// The start of what was asked, saying what is left out.
-function excerpted(text) {
+// What was asked, as text: its start, and all of it once asked for.
+function asked(panel, t, key, text, color, buttons) {
   const lines = text.split("\n");
-  let shown = lines.slice(0, INLINE_ASKED).join("\n");
-  if (shown.length > INLINE_CHARS) shown = `${shown.slice(0, INLINE_CHARS)}…`;
-  if (lines.length > INLINE_ASKED) return `${shown}\n⋯ ${lines.length - INLINE_ASKED} more lines`;
-  return shown;
+  let start = lines.slice(0, INLINE_ASKED).join("\n");
+  if (start.length > INLINE_CHARS) start = `${start.slice(0, INLINE_CHARS)}…`;
+  const open = panel.isOpen(`${key}:all`, false);
+  const box = v_flex().gap(2).min_w(0).child(codeBlock(t, key, open ? text : start, color, buttons));
+  if (start !== text) {
+    const more = lines.length > INLINE_ASKED ? `⋯ ${lines.length - INLINE_ASKED} more lines` : "⋯ all of it";
+    box.child(toggle(t, `${key}-more`, open ? "⌃ fewer" : more, (cx) => panel.toggle(`${key}:all`, open, cx)));
+  }
+  return box;
 }
 
 // A call opened in place: what was asked for and what came back.
@@ -538,7 +591,8 @@ function detail(panel, t, call) {
   if (d.input) {
     const buttons = [copyButton(panel, t, `in-${call.id}`, "Copy", d.input)];
     if (!d.output) buttons.push(open()); // else the output's block has it
-    box.child(codeBlock(t, `ask-${call.id}`, excerpted(d.input), t.foreground, buttons));
+    // A shell command is drawn as its steps; anything else, as the text it is.
+    box.child(d.script?.length ? scriptView(panel, t, `ask-${call.id}`, d.script, buttons) : asked(panel, t, `ask-${call.id}`, d.input, t.foreground, buttons));
   }
   if (d.output) {
     const shown = lines.slice(0, INLINE_LINES).join("\n");
@@ -555,6 +609,43 @@ function detail(panel, t, call) {
     );
   }
   return box;
+}
+
+// A subagent opened: how long it took and what it used, what it was asked, its own calls, each
+// opening like any other, and what it reported.
+function subagent(panel, t, call) {
+  const a = call.agent;
+  const found = panel.details.get(call.id);
+  const d = found?.data;
+  const box = v_flex().gap(4).pl(16).pt(2).pb(6).min_w(0);
+  const facts = h_flex().flex_wrap().gap(10).text_size(11);
+  if (a.type) facts.child(stat(`a-type-${call.id}`, "agent", a.type, "Kind of subagent", t.muted, kindColor(t, "agent")));
+  if (a.seconds != null) facts.child(stat(`a-time-${call.id}`, call.done ? "clock" : "running", duration(a.seconds), call.done ? "How long it took" : "Working", t.muted, call.done ? t.dim : t.working));
+  facts.child(stat(`a-calls-${call.id}`, "terminal", String(a.calls.length + a.earlier), "Calls it made", t.muted, t.dim));
+  if (total(a.tokens) > 0) {
+    facts.child(stat(`a-in-${call.id}`, "up", compact(input(a.tokens)), "Tokens read", t.muted, t.dim));
+    facts.child(stat(`a-out-${call.id}`, "down", compact(a.tokens.out), "Tokens written", t.muted, t.dim));
+  }
+  box.child(facts);
+  if (!d) return box.child(div().text_color(t.dim).child(found?.message ?? "Reading…"));
+  box.child(asked(panel, t, `ask-${call.id}`, d.input, t.muted, [copyButton(panel, t, `in-${call.id}`, "Copy what it was asked", d.input)]));
+  if (a.calls.length) {
+    if (a.earlier) box.child(div().text_color(t.dim).text_size(11).child(`${a.earlier} earlier calls not shown`));
+    box.child(branch(t, truncated(panel, t, `${call.id}:calls`, a.calls, (c) => callNode(panel, t, c))));
+  }
+  if (!d.output) return box.child(div().text_color(t.dim).text_size(11).child(call.done ? "No report" : "Still working"));
+  return box.child(
+    v_flex()
+      .id(`report-${call.id}`)
+      .min_w(0)
+      .px(8)
+      .py(4)
+      .border_l(2)
+      .border_color(kindColor(t, "agent"))
+      .bg(tint(kindColor(t, "agent"), "0d") ?? t.surface)
+      .child(h_flex().gap(4).items_center().text_size(10).text_color(t.dim).child(icon("reply", t.dim, 11)).child("report").child(div().flex_1()).child(copyButton(panel, t, `out-${call.id}`, "Copy the report", d.output)))
+      .child(TextView.markdown(`md-${call.id}`, d.output).w_full().min_w(0).scrollable(false).selectable(true)),
+  );
 }
 
 function copyButton(panel, t, key, tooltip, text) {

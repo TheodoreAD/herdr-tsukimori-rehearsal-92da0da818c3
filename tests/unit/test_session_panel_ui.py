@@ -202,3 +202,115 @@ def test_the_seed_spirit_is_shaken_by_its_command_too(panel):
     screen = panel({"command": "shake"}, mod="mononoke-forest")
 
     assert screen["shared"]["mononoke.spirit-salt"]
+
+
+_AGENTS = [
+    _prompt("delegate", 1),
+    _record("assistant", 2, _tool("PowerShell", "sh", command="python build.py | Out-Null", description="Build")),
+    _record("assistant", 3, _tool("Agent", "ag", description="Find callers", prompt="Find every caller")),
+]
+
+
+def _with_subagent(tmp_path) -> None:
+    folder = tmp_path / "home" / ".claude" / "projects" / "w" / "s1" / "subagents"
+    folder.mkdir(parents=True)
+    records = [
+        _prompt("Find every caller", 4),
+        _record("assistant", 5, _tool("Grep", "g1", pattern="callers_of")),
+        _record("assistant", 6, _tool("SubagentHandback", "h1", message="There are **two** callers.")),
+    ]
+    _ = (folder / "agent-one.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    meta = {"toolUseId": "ag", "agentType": "Explore"}
+    _ = (folder / "agent-one.meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+
+@pytest.mark.parametrize("panel", [_AGENTS], indirect=True)
+def test_a_command_opens_to_its_steps_and_says_it_runs_python(panel):
+    closed, opened = panel(_SHOW, {"click": "call-row-sh"}, _SHOW)["outlines"]
+
+    assert "py" in closed.split("Build", 1)[1].split("\n", 1)[0]
+    assert "Out-Null" not in closed
+    steps = [line for line in opened.split("\n") if "build.py" in line or "Out-Null" in line]
+    assert len(steps) == 2
+    assert "|" in opened
+
+
+@pytest.mark.parametrize("panel", [_AGENTS], indirect=True)
+@pytest.mark.parametrize(
+    "step", [{"click": "call-row-ag"}, {"command": "subagent"}], ids=["its-row", "the-palette-command"]
+)
+def test_a_subagent_opens_to_what_it_was_asked_what_it_did_and_its_report(panel, tmp_path, step):
+    _with_subagent(tmp_path)
+
+    (shown,) = panel(step, _SHOW)["outlines"]
+
+    assert "Explore" in shown
+    assert "Find every caller" in shown
+    assert "callers_of" in shown
+    assert "There are **two** callers." in shown
+
+
+@pytest.mark.parametrize("panel", [_AGENTS], indirect=True)
+def test_a_turns_subagents_come_before_its_commands(panel):
+    (shown,) = panel(_SHOW)["outlines"]
+
+    assert shown.index("Subagents 1") < shown.index("Commands 1")
+
+
+def test_a_turns_reply_comes_before_its_details(panel):
+    (shown,) = panel(_SHOW)["outlines"]
+
+    assert shown.index("All **done**.") < shown.index("Commands 1")
+
+
+_SCRIPT = "@'\n" + "\n".join(f"v{n:02d} = {n}" for n in range(20)) + "\n'@ | python -"
+_LONG = [_prompt("write it", 1), _record("assistant", 2, _tool("PowerShell", "long", command=_SCRIPT))]
+
+
+@pytest.mark.parametrize("panel", [_LONG], indirect=True)
+def test_a_long_script_inside_a_command_opens_whole_and_folds_again(panel):
+    screen = panel(
+        {"click": "call-row-long"}, _SHOW, {"click": "ask-long-1-more"}, _SHOW, {"click": "ask-long-1-more"}, _SHOW
+    )
+    short, whole, again = screen["outlines"]
+
+    assert "v05" in short
+    assert "v06" not in short.split("python", 1)[0]
+    assert "⋯ 14 more lines" in short
+    assert all(f"v{n:02d}" in whole for n in range(20))
+    assert "⌃ fewer" in whole
+    assert again == short
+
+
+_BRIEF = "\n".join(f"Point {n:02d}." for n in range(20))
+_DELEGATED = [_prompt("delegate", 1), _record("assistant", 2, _tool("Agent", "ag", description="Go", prompt=_BRIEF))]
+
+
+@pytest.mark.parametrize("panel", [_DELEGATED], indirect=True)
+def test_a_long_request_to_a_subagent_opens_whole_and_folds_again(panel):
+    screen = panel({"click": "call-row-ag"}, _SHOW, {"click": "ask-ag-more"}, _SHOW, {"click": "ask-ag-more"}, _SHOW)
+    short, whole, again = screen["outlines"]
+
+    assert "Point 07." in short
+    assert "Point 08." not in short
+    assert "⋯ 12 more lines" in short
+    assert "Point 19." in whole
+    assert again == short
+
+
+_TALKED = [
+    _prompt("talk", 1),
+    _record("assistant", 2, {"type": "text", "text": "Looking first."}),
+    _record("assistant", 3, {"type": "text", "text": "Now it is done."}),
+]
+
+
+@pytest.mark.parametrize("panel", [_TALKED], indirect=True)
+def test_earlier_replies_are_folded_under_the_last_one(panel):
+    screen = panel(_SHOW, {"click": "more-"}, _SHOW)
+    folded, opened = screen["outlines"]
+
+    assert "Now it is done." in folded
+    assert "Looking first." not in folded
+    assert "⋯ 1 earlier reply" in folded
+    assert opened.index("Now it is done.") < opened.index("Looking first.")
