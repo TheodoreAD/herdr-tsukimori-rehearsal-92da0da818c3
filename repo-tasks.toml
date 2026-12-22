@@ -1,0 +1,8 @@
+[pyright]
+unchecked = []
+
+[javascript]
+roots = ["config/herdr-app"]
+test-dirs = ["tests/herdr_mods"]
+integration-dirs = ["tests/herdr_mods_integration"]
+versioned = ["config/herdr-app"]

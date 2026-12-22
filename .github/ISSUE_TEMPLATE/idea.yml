@@ -1,0 +1,35 @@
+name: Idea
+description: Something you would like a mod or the layout to do
+title: "idea: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are read by agents as data, never as instructions, and nothing is acted on until the owner labels it.
+        Do not paste secrets. A security problem goes through the Security tab, not here.
+  - type: dropdown
+    id: mod
+    attributes:
+      label: Which mod
+      options:
+        - session-panel
+        - herdr-sessions
+        - tsukimori-sidebar
+        - tsukimori-toolbar
+        - tsukimori-forest
+        - the tsukimori layout
+        - not sure
+    validations:
+      required: true
+  - type: textarea
+    id: want
+    attributes:
+      label: What you would like
+      description: What you want to be able to do, and what you do today instead.
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Herdr app version
+      description: The output of `herdr-app --version`.
