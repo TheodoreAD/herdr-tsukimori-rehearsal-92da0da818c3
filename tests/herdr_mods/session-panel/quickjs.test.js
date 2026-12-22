@@ -42,7 +42,7 @@ for (const engine of ENGINES) {
 
   for (const { file, cases } of coreGoldens()) {
     test(`${engine}: ${file} (${cases.length} cases)`, { skip }, async () => {
-      const outcomes = await runGoldenUnderQuickJs({ engine, root: ROOT, cases, functionsModule: "session-panel/core-functions.js" });
+      const outcomes = await runGoldenUnderQuickJs({ engine, root: ROOT, cases, table: "tests/herdr_mods/session-panel/core-functions.js" });
       assert.equal(outcomes.length, cases.length);
       assert.ok(outcomes.every((outcome) => outcome.ok), describeFailures(outcomes));
     });
@@ -89,7 +89,7 @@ test("a construct only V8 has passes on Node and fails under QuickJS, in a scrat
     assert.ok(onNode.every((outcome) => outcome.ok), "the scratch copy is fine on Node");
 
     await assert.rejects(
-      runGoldenUnderQuickJs({ engine: "quickjs", root: scratch.replaceAll("\\", "/"), cases, functionsModule: "session-panel/core-functions.js" }),
+      runGoldenUnderQuickJs({ engine: "quickjs", root: scratch.replaceAll("\\", "/"), cases, table: "tests/herdr_mods/session-panel/core-functions.js" }),
       /Intl/u,
     );
   } finally {
