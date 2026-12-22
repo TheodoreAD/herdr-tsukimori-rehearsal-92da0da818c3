@@ -343,6 +343,8 @@ def test_each_creature_is_a_rectangle_of_pixels():
 
 
 def test_the_header_shows_what_the_status_line_does(panel, tmp_path):
+    """A pie for the context that is used and a battery for the limit that is left, in place of
+    their percentages, where the font can draw them."""
     saved = tmp_path / "home" / ".cache" / "claude-status"
     saved.mkdir(parents=True)
     said = {
@@ -356,5 +358,47 @@ def test_the_header_shows_what_the_status_line_does(panel, tmp_path):
 
     assert "312k 31%" in shown
     assert "sonnet" not in shown  # no model call recorded yet
-    assert "62% left" in shown
+    assert "62%" in shown
+    assert "% left" not in shown
     assert "$4.20" in shown
+    (nerd,) = panel(_SHOW, fonts=["CaskaydiaCove Nerd Font"])["outlines"]
+    assert "312k \U000f0aa0" in nerd  # three eighths of a pie
+    assert "\U000f007f" in nerd  # a battery 60% full
+    assert "31%" not in nerd
+
+
+def test_a_turn_from_another_day_is_headed_by_its_date_and_time(panel):
+    (shown,) = panel(_SHOW)["outlines"]
+
+    assert re.search(r"12/19 \d\d:\d\d", shown)
+
+
+@pytest.mark.parametrize(
+    "panel",
+    [[_prompt("find", 1), _record("assistant", 2, _tool("Grep", "g", pattern="a|b", path="/w/src"))]],
+    indirect=True,
+)
+def test_a_search_shows_its_pattern_apart_from_where_it_looked(panel):
+    (shown,) = panel(_SHOW)["outlines"]
+
+    explored = shown[shown.index("Explored") :]
+    assert "a | b in /w/src" in explored
+
+
+def test_a_machine_with_the_nerd_font_gets_the_status_lines_glyphs(panel):
+    plain = panel(_SHOW)["outlines"][0]
+    nerd = panel(_SHOW, fonts=["CaskaydiaCove Nerd Font"])["outlines"][0]
+
+    assert "[terminal]" in plain
+    assert "\uf120" in nerd
+
+
+def test_the_plans_tab_is_there_only_with_the_skill_it_reads(panel, tmp_path):
+    without = panel(_SHOW)["ids"]
+    scripts = tmp_path / "home" / ".agents" / "skills" / "plan-conveyor" / "scripts"
+    scripts.mkdir(parents=True)
+    _ = (scripts / "plans.py").write_text("", encoding="utf-8")
+    installed = panel(_SHOW)["ids"]
+
+    assert "view-plans" not in without
+    assert "view-plans" in installed
