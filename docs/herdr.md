@@ -292,6 +292,15 @@ adds the patch to a sidebar that lacks it, installed earlier or not, and leaves 
 Which panel a space had open is remembered by folder as well as by space, so it also comes back
 after a reboot (`config/herdr-app/patches/better-tabs-panel-memory.patch`, added the same way).
 
+**The tab bar has no tabs.** The sidebar already lists every tab of every space, so the strip above
+the terminal only repeated it. The Estro layout gives Better Tabs `"tabs": false`
+(`config/herdr-app/patches/better-tabs-no-strip.patch`, added the same way), and the bar keeps what
+only it carries: the **+** for a new tab, the panel buttons (Files, Changes, PRs, Issues, Session)
+and the window controls. Switch tabs from the sidebar, or with the keys and the mouse wheel over the
+bar. What goes with the strip is dragging a tab to reorder it, its close button and its right-click
+menu. To bring it back, delete `"tabs": false` from the `tabs` block of `layouts/estro.json`: the
+patch leaves Better Tabs as it was when the prop is absent.
+
 A space is named by its folder, whole, on a muted chip in the space's colour, where Better Sidebar
 draws a square with the initial. A project's header is a divider: its name between two lines, with
 no fill.
@@ -378,6 +387,15 @@ inv herdr.shot --region panel                      # a cropped, scaled picture o
 running app's `gpui-kit.d.ts`. `tests/unit/test_session_panel_ui.py` drives the same harness. To act
 in the real window, a mod listens with `nextCommand()`, so `herdr-app do session-panel.unfold` or
 `tsukimori-forest.shake` does what a click would.
+
+The JavaScript is formatted, linted and type-checked by the repo's gate (`inv js.check`, run by
+`inv quality.check`): Biome, and `tsc --checkJs` against copies of Herdr's own type files. Types are
+JSDoc comments, so the files stay plain JavaScript that Herdr loads as they are, with no build step.
+Every mod of this repo's and `shared/` are fully annotated and held to `noImplicitAny`
+(`config/herdr-app/tsconfig.strict.json`). `additions/` is checked by Biome only: it imports files
+that exist only inside the upstream mods, so it needs them vendored first. See
+[CONTRIBUTING.md](https://github.com/TheodoreAD/power-user-linux-setup/blob/master/CONTRIBUTING.md)
+for the tasks.
 
 ## Themes
 

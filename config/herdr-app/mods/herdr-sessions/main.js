@@ -9,19 +9,32 @@
 // Two copies: one in the layout (a status bar block) that saves and handles the palette
 // commands, and the confirm dialog it opens, with props { dialog: true, text }.
 
-import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { exec, appHome, checking, closeOverlay, notify, nextCommand, openOverlay, props, run, theme } from "herdr";
+import { h_flex, v_flex } from "gpui-base";
+import { div, View } from "gpui-kit";
+import { appHome, checking, closeOverlay, exec, nextCommand, notify, openOverlay, props, run, theme } from "herdr";
 
 const SAVE_EVERY_MS = 120_000;
 const NAMING_OFF = "naming-off";
 
+/** @typedef {import("herdr").ExecResult} ExecResult */
+/** @typedef {import("herdr").HexColour} HexColour */
+/** @typedef {import("gpui-kit").Context} Cx */
+/** @typedef {{ dialog?: boolean, text?: string, overlay: string }} Props What the layout or openOverlay gave this copy. */
+
+// props() is typed `any` by Herdr; it is an object, or nothing, and these are its keys.
+const viewProps = () => /** @type {Props} */ (props() ?? {});
+
 // uv picks a Python of at least the helper's floor on every OS. A bare `python` won't do: on
 // Windows it can be a PowerShell shim, which exec cannot start.
+/** @param {string[]} args */
 function helper(...args) {
   return python("herdr_sessions.py", ...args);
 }
 
+/**
+ * @param {string} file
+ * @param {string[]} args
+ */
 function python(file, ...args) {
   const script = `${appHome()}/mods/herdr-sessions/${file}`;
   return exec("uv", ["run", "--no-project", "--python", ">=3.11", "--color", "never", script, ...args], {
@@ -29,17 +42,22 @@ function python(file, ...args) {
   });
 }
 
+/** @param {ExecResult} r */
 function firstLine(r) {
   return (r.stderr.trim() || r.stdout.trim()).split("\n").pop() ?? `exit code ${r.code}`;
 }
 
 export default class HerdrSessions extends View {
+  /**
+   * @param {unknown} _props
+   * @param {import("gpui-kit").AsyncContext} cx
+   */
   init(_props, cx) {
     // props(), not init's argument: an overlay's props reach the view through props() only. A
     // dialog copy that took itself for the status bar copy would start a second save timer and a
     // second command loop, and Restore would then run twice.
     this.handle = cx.focus_handle();
-    if (props()?.dialog) {
+    if (viewProps().dialog) {
       this.handle.focus();
       return;
     }
@@ -63,6 +81,10 @@ export default class HerdrSessions extends View {
     });
   }
 
+  /**
+   * @param {Cx} cx
+   * @param {boolean} announce
+   */
   save(cx, announce) {
     if (this.busy) return;
     this.busy = true;
@@ -72,13 +94,22 @@ export default class HerdrSessions extends View {
       const time = new Date().toTimeString().slice(0, 5);
       this.failed = r.code !== 0;
       this.label = this.failed ? `sessions: ${firstLine(r)}` : `sessions saved ${time}`;
-      if (announce) notify({ title: this.failed ? "Save failed" : "Sessions saved", body: firstLine(r), level: this.failed ? "error" : "success" });
+      if (announce)
+        notify({
+          title: this.failed ? "Save failed" : "Sessions saved",
+          body: firstLine(r),
+          level: this.failed ? "error" : "success",
+        });
       cx.notify();
       this.name(cx, false);
     });
   }
 
   // `asked` is from the palette: it names every session now, even while the timer's naming is off.
+  /**
+   * @param {Cx} cx
+   * @param {boolean} asked
+   */
   name(cx, asked) {
     if (this.naming || (!asked && localStorage.getItem(NAMING_OFF))) return;
     this.naming = true;
@@ -96,17 +127,23 @@ export default class HerdrSessions extends View {
     });
   }
 
+  /** @param {Cx} cx */
   toggleNaming(cx) {
     const off = !localStorage.getItem(NAMING_OFF);
     if (off) localStorage.setItem(NAMING_OFF, "1");
     else localStorage.removeItem(NAMING_OFF);
-    notify({ title: off ? "Auto-naming off" : "Auto-naming on", body: off ? "Tabs keep the names they have" : "Tabs follow their sessions' latest work", level: "info" });
+    notify({
+      title: off ? "Auto-naming off" : "Auto-naming on",
+      body: off ? "Tabs keep the names they have" : "Tabs follow their sessions' latest work",
+      level: "info",
+    });
     if (!off) this.name(cx, false);
   }
 
   // After a boot, open the Restore dialog by itself when there is something to restore. The
   // helper answers nonzero only once per boot, so a mod reload or a reopened window doesn't ask
   // again; Restore sessions in the palette still works any time.
+  /** @param {Cx} cx */
   offerOnce(cx) {
     cx.spawn(async (cx) => {
       const r = await helper("pending", "--once");
@@ -114,6 +151,7 @@ export default class HerdrSessions extends View {
     });
   }
 
+  /** @param {Cx} cx */
   preview(cx) {
     cx.spawn(async () => {
       const r = await helper("restore", "--dry-run");
@@ -121,10 +159,17 @@ export default class HerdrSessions extends View {
         notify({ title: "Nothing to restore", body: firstLine(r), level: "warning" });
         return;
       }
-      openOverlay({ mod: "herdr-sessions", kind: "dialog", width: 620, height: 460, props: { dialog: true, text: r.stdout } });
+      openOverlay({
+        mod: "herdr-sessions",
+        kind: "dialog",
+        width: 620,
+        height: 460,
+        props: { dialog: true, text: r.stdout },
+      });
     });
   }
 
+  /** @param {Cx} cx */
   restore(cx) {
     if (this.busy) return;
     this.busy = true;
@@ -143,13 +188,14 @@ export default class HerdrSessions extends View {
   }
 
   confirm() {
-    closeOverlay(props().overlay);
+    closeOverlay(viewProps().overlay);
     run("herdr-sessions.restore-now");
   }
 
-  render(cx) {
+  /** @param {Cx} _cx */
+  render(_cx) {
     const t = theme();
-    const p = props() ?? {};
+    const p = viewProps();
     if (p.dialog) return this.dialog(t, p);
     return h_flex()
       .id("herdr-sessions")
@@ -167,15 +213,39 @@ export default class HerdrSessions extends View {
       .child(div().truncate().child(this.label));
   }
 
+  /**
+   * @param {Record<string, HexColour>} t
+   * @param {Props} p
+   */
   dialog(t, p) {
+    /**
+     * @param {string} id
+     * @param {string} label
+     * @param {HexColour} bg
+     * @param {HexColour} fg
+     * @param {() => void} onClick
+     */
     const button = (id, label, bg, fg, onClick) =>
-      h_flex().id(id).h(32).px(14).items_center().rounded(8).border_1().border_color(id === "no" ? t.input : bg).bg(bg).text_color(fg).cursor_pointer().hover((s) => s.opacity(0.88)).on_click(onClick).child(label);
+      h_flex()
+        .id(id)
+        .h(32)
+        .px(14)
+        .items_center()
+        .rounded(8)
+        .border_1()
+        .border_color(id === "no" ? t.input : bg)
+        .bg(bg)
+        .text_color(fg)
+        .cursor_pointer()
+        .hover((s) => s.opacity(0.88))
+        .on_click(onClick)
+        .child(label);
     return v_flex()
       .id("herdr-sessions-dialog")
       .track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "enter") this.confirm();
-        else if (e.key === "escape") closeOverlay(props().overlay);
+        else if (e.key === "escape") closeOverlay(viewProps().overlay);
         else return;
         cx.stop_propagation();
       })
@@ -195,14 +265,24 @@ export default class HerdrSessions extends View {
           .overflow_y_scrollbar()
           .text_size(12)
           .text_color(t.muted)
-          .children((p.text ?? "").trimEnd().split("\n").map((line, i) => div().id(`l${i}`).pl(line.search(/\S|$/) * 7).child(line.trim() || " "))),
+          .children(
+            (p.text ?? "")
+              .trimEnd()
+              .split("\n")
+              .map((line, i) =>
+                div()
+                  .id(`l${i}`)
+                  .pl(line.search(/\S|$/) * 7)
+                  .child(line.trim() || " "),
+              ),
+          ),
       )
       .child(
         h_flex()
           .justify_end()
           .gap(8)
           .text_size(12)
-          .child(button("no", "Cancel", t.raised, t.foreground, () => closeOverlay(props().overlay)))
+          .child(button("no", "Cancel", t.raised, t.foreground, () => closeOverlay(viewProps().overlay)))
           .child(button("yes", "Restore", t.solid, t.solid_foreground, () => this.confirm())),
       );
   }

@@ -3,9 +3,9 @@
 // only when something is clicked, or its width or the appearance changes. The fireflies
 // (fireflies.js) and the kodama (kodama.js) move by native loops, which keep the window redrawing at
 // about 30 frames a second while the forest is on screen.
-import { View, div } from "gpui-kit";
+import { div, View } from "gpui-kit";
 import { checking, nextCommand, setShared, settings } from "herdr";
-import { animal, ART, CALM_MS, MOODS, NAMES, SIZE } from "./animals.js";
+import { ART, animal, CALM_MS, MOODS, NAMES, SIZE } from "./animals.js";
 import { fireflies } from "./fireflies.js";
 import { homes, kodamaSpots } from "./habitats.js";
 import { FLARE_MS, kodama } from "./kodama.js";
@@ -16,12 +16,20 @@ const PIXEL = 3; // px at zoom 1 for one pixel of the scene; the layout block is
 const MARGIN = 6; // px around the seed spirit that also take a click: it is small
 const STEP = 24; // the width of an animal's box, which takes its clicks
 
+/** @typedef {import("gpui-kit").Context} Cx */
+
 export default class Forest extends View {
+  /**
+   * @param {unknown} _props
+   * @param {import("gpui-kit").AsyncContext} cx
+   */
   init(_props, cx) {
     this.width = 268; // the sidebar's width in the layout, until the first size report
+    /** @type {"burst" | "drift" | null} */
     this.pose = null; // the seed spirit's: null at rest, else "burst" or "drift"
     this.moods = NAMES.map(() => 0); // how stirred each animal is, an index into MOODS
     this.clicks = NAMES.map(() => 0); // counted, so an older wait to settle knows it is stale
+    /** @type {Map<number, { click: number }>} */
     this.flared = new Map(); // the kodama just clicked, by index, with a count like `clicks`
     if (checking()) return;
     // `tsukimori-forest.shake`, from the palette or a key, is the same as a click.
@@ -30,6 +38,7 @@ export default class Forest extends View {
     });
   }
 
+  /** @param {Cx} cx */
   shake(cx) {
     if (this.pose) return;
     setShared(SALT_KEY, Date.now().toString(36));
@@ -45,12 +54,20 @@ export default class Forest extends View {
     });
   }
 
+  /**
+   * @param {number} index
+   * @param {Cx} cx
+   */
   excite(index, cx) {
     this.moods[index] = Math.min(MOODS.length - 1, this.moods[index] + 1);
     this.settleLater(index, cx);
     cx.notify();
   }
 
+  /**
+   * @param {number} index
+   * @param {Cx} cx
+   */
   settleLater(index, cx) {
     const click = ++this.clicks[index];
     cx.timer.after(CALM_MS, (cx) => {
@@ -61,6 +78,10 @@ export default class Forest extends View {
     });
   }
 
+  /**
+   * @param {number} index
+   * @param {Cx} cx
+   */
   flare(index, cx) {
     const click = (this.flared.get(index)?.click ?? 0) + 1;
     this.flared.set(index, { click });
@@ -74,6 +95,10 @@ export default class Forest extends View {
 
   // The animals where they live (habitats.js), the ones further back drawn first so the nearer take
   // the click. `end` is how far right there is room.
+  /**
+   * @param {number} end
+   * @param {import("./habitats.js").Centre[]} kodamaAt
+   */
   animals(end, kodamaAt) {
     const where = homes(NAMES, Math.ceil(this.width / PIXEL), PIXEL, end + 8, kodamaAt);
     const size = SIZE / settings().zoom; // the box of one, in the same px as the scene's
@@ -83,9 +108,9 @@ export default class Forest extends View {
       if (!home) return [];
       const level = this.moods[index];
       return [
-        [
-          home.feet,
-          div()
+        {
+          feet: home.feet,
+          el: div()
             .id(`animal-${name}`)
             .absolute()
             .left(home.x - STEP / 2)
@@ -95,15 +120,21 @@ export default class Forest extends View {
             .cursor_pointer()
             .tooltip(level === 0 ? `The ${name} is asleep` : `The ${name} is ${MOODS[level].word}`)
             .on_click((_e, cx) => this.excite(index, cx))
-            .child(div().absolute().left((STEP - size) / 2).child(animal(index, level, settings().dark))),
-        ],
+            .child(
+              div()
+                .absolute()
+                .left((STEP - size) / 2)
+                .child(animal(index, level, settings().dark)),
+            ),
+        },
       ];
     })
-      .sort((a, b) => a[0] - b[0])
-      .map(([, el]) => el);
+      .sort((a, b) => a.feet - b.feet)
+      .map(({ el }) => el);
   }
 
-  render(cx) {
+  /** @param {Cx} _cx */
+  render(_cx) {
     const colours = PALETTE[settings().dark ? "dark" : "light"];
     // Near the right edge, on the scene's own pixel grid. The narrow rail has no room for it.
     const seedLeft = Math.max(0, Math.floor((this.width - WIDTH - 14) / PIXEL) * PIXEL - MARGIN);

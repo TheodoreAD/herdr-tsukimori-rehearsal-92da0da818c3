@@ -7,47 +7,119 @@
 export const ROWS = 32;
 
 // Muted on purpose: the sidebar keeps the theme's own colours, and the forest sits on them.
-export const PALETTE = {
+export const PALETTE = /** @satisfies {Record<"dark" | "light", Record<string, import("herdr").HexColour>>} */ ({
   dark: {
-    far: "#26332f", mid: "#34493d", near: "#46664a", leaf: "#678a58", trunk: "#54463a",
-    moss: "#3d5a3f", water: "#3f5f73", glint: "#9fc2d4", stone: "#595f64", cap: "#a8695a",
-    stem: "#c4bca6", spark: "#d6cf7c", moon: "#e3dfc3", moonlit: "#f2efd9", haze: "#2f403e",
+    far: "#26332f",
+    mid: "#34493d",
+    near: "#46664a",
+    leaf: "#678a58",
+    trunk: "#54463a",
+    moss: "#3d5a3f",
+    water: "#3f5f73",
+    glint: "#9fc2d4",
+    stone: "#595f64",
+    cap: "#a8695a",
+    stem: "#c4bca6",
+    spark: "#d6cf7c",
+    moon: "#e3dfc3",
+    moonlit: "#f2efd9",
+    haze: "#2f403e",
   },
   light: {
-    far: "#d3ddd5", mid: "#adc2ad", near: "#85a482", leaf: "#a9c48c", trunk: "#927d68",
-    moss: "#97b088", water: "#9bbdd1", glint: "#e9f4f9", stone: "#adb2b5", cap: "#c07c69",
-    stem: "#ded6c2", spark: "#c2a93e", moon: "#e6d9a4", moonlit: "#f1e8c0", haze: "#e4e8d0",
+    far: "#d3ddd5",
+    mid: "#adc2ad",
+    near: "#85a482",
+    leaf: "#a9c48c",
+    trunk: "#927d68",
+    moss: "#97b088",
+    water: "#9bbdd1",
+    glint: "#e9f4f9",
+    stone: "#adb2b5",
+    cap: "#c07c69",
+    stem: "#ded6c2",
+    spark: "#c2a93e",
+    moon: "#e6d9a4",
+    moonlit: "#f1e8c0",
+    haze: "#e4e8d0",
   },
-};
+});
 
 export const GROUND = ROWS - 5;
 
+/** @typedef {keyof typeof PALETTE.dark} Key A colour of the palette, by name. */
+/** @typedef {[x: number, y: number, width: number, key: Key]} Run One colour over `width` pixels of a row. */
+/** @typedef {{ x: number, cy: number, radius: number, side: number }} Tree A broadleaf: its trunk's column, its crown's row and size, and the side its branch is on. */
+/** @typedef {{ x: number, length: number }} Pool */
+/** @typedef {{ x: number, width: number }} Stone */
+/** @typedef {{ at: number }} Patch Where a patch of mushrooms starts. */
+/** @typedef {{ x: number, y: number, index: number }} Firefly */
+/** @typedef {{ trees: Tree[], pools: Pool[], stones: Stone[], patches: Patch[], fireflies: Firefly[] }} Places */
+
 // A number in [0, 1) that depends only on its two arguments.
+/**
+ * @param {number} index
+ * @param {number} salt
+ */
 export function chance(index, salt) {
   let n = Math.imul(index + 1, 374761393) ^ Math.imul(salt + 1, 668265263);
   n = Math.imul(n ^ (n >>> 13), 1274126177);
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
+/**
+ * A whole number from `low` to `high`, both included.
+ * @param {number} index
+ * @param {number} salt
+ * @param {number} low
+ * @param {number} high
+ */
 const between = (index, salt, low, high) => low + Math.floor(chance(index, salt) * (high - low + 1));
 
 // Calls `draw(index, x)` for something that recurs every `spacing` columns, jittered.
+/**
+ * @param {number} cols
+ * @param {number} spacing
+ * @param {number} salt
+ * @param {(index: number, x: number) => void} draw
+ */
 function every(cols, spacing, salt, draw) {
   for (let i = 0; i * spacing < cols + spacing; i++) {
     draw(i, i * spacing + between(i, salt, 0, spacing >> 1));
   }
 }
 
+/**
+ * @param {number} cols
+ * @returns {{ grid: (Key | null)[][], places: Places }}
+ */
 function paint(cols) {
+  /** @type {(Key | null)[][]} */
   const grid = Array.from({ length: ROWS }, () => new Array(cols).fill(null));
   // Where things stand, in columns and rows, for whatever lives among them (habitats.js).
+  /** @type {Places} */
   const places = { trees: [], pools: [], stones: [], patches: [], fireflies: [] };
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {Key} key
+   */
   const dot = (x, y, key) => {
     if (x >= 0 && x < cols && y >= 0 && y < ROWS) grid[y][x] = key;
   };
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} width
+   * @param {Key} key
+   */
   const row = (x, y, width, key) => {
     for (let i = 0; i < width; i++) dot(x + i, y, key);
   };
+  /**
+   * @param {number} x
+   * @param {number} height
+   * @param {Key} key
+   */
   const conifer = (x, height, key) => {
     const top = GROUND - height;
     for (let y = 0; y < height - 2; y++) {
@@ -65,7 +137,8 @@ function paint(cols) {
   for (let dy = -MOON.radius - 1; dy <= MOON.radius + 1; dy++) {
     for (let dx = -MOON.radius - 1; dx <= MOON.radius + 1; dx++) {
       const d = dx * dx + dy * dy;
-      if (d <= MOON.radius * MOON.radius + 1) dot(MOON.x + dx, MOON.y + dy, dx + dy < -MOON.radius ? "moonlit" : "moon");
+      if (d <= MOON.radius * MOON.radius + 1)
+        dot(MOON.x + dx, MOON.y + dy, dx + dy < -MOON.radius ? "moonlit" : "moon");
       else if (d <= (MOON.radius + 1) * (MOON.radius + 1) + 1) dot(MOON.x + dx, MOON.y + dy, "haze");
     }
   }
@@ -81,6 +154,12 @@ function paint(cols) {
   }
 
   // A lobe of leaves: an oval wider than tall, with a ragged edge, lit from the upper left.
+  /**
+   * @param {number} cx
+   * @param {number} cy
+   * @param {number} radius
+   * @param {number} seed
+   */
   const crown = (cx, cy, radius, seed) => {
     for (let dy = -radius; dy <= radius; dy++) {
       for (let dx = -radius - 3; dx <= radius + 3; dx++) {
@@ -155,7 +234,12 @@ function paint(cols) {
 }
 
 // The scene `cols` wide as `[x, y, width, palette key]` runs of one colour.
+/**
+ * @param {number} cols
+ * @returns {Run[]}
+ */
 export function scene(cols) {
+  /** @type {Run[]} */
   const runs = [];
   if (cols < 1) return runs;
   paint(cols).grid.forEach((line, y) => {
@@ -170,4 +254,5 @@ export function scene(cols) {
 }
 
 // Where its trees, pools, stones, mushroom patches and fireflies are, whatever the width.
+/** @param {number} cols */
 export const places = (cols) => paint(cols).places;

@@ -1,7 +1,8 @@
 // The status line's glyphs, drawn with a Nerd Font where the machine has one. Where it hasn't, the
 // panel's own icons or a short word stand in, so the same facts show on any machine.
-import { div } from "gpui-kit";
+
 import { h_flex } from "gpui-base";
+import { div } from "gpui-kit";
 import { fonts } from "herdr";
 import { codeFont, icon } from "./ui.js";
 
@@ -13,6 +14,7 @@ const FAMILIES = ["CaskaydiaCove Nerd Font", "CaskaydiaCove NF", "CaskaydiaCove 
 
 // Each glyph: its codepoint, how wide it is drawn in ems, and what stands in for it: an icon of the
 // panel's, or a word.
+/** @type {Record<string, [code: number, width: number, instead: { icon?: string, word?: string }]>} */
 const GLYPHS = {
   time: [0xf051b, 0.75, { icon: "clock" }],
   working: [0xf051b, 0.75, { icon: "running" }],
@@ -42,6 +44,7 @@ const GLYPHS = {
   seven_day: [0xf073, 0.81, { word: "7d" }],
 };
 
+/** @type {string | null | undefined} */
 let family; // not yet looked for
 
 export function nerdFont() {
@@ -56,23 +59,55 @@ export const monoFont = () => nerdFont() ?? codeFont();
 
 // `step` picks a later glyph of a family, such as a fuller pie. A Nerd Font draws most glyphs
 // wider than the one cell they take, so each gets a box of its drawn width.
+/**
+ * @param {string} name
+ * @param {import("herdr").HexColour} color
+ * @param {number} [size]
+ * @param {number} [step]
+ */
 export function glyph(name, color, size = 11.5, step = 0) {
   const [code, width, instead] = GLYPHS[name];
   const font = nerdFont();
-  if (font) return div().flex_none().w(Math.round(size * width)).font_family(font).text_size(size).text_color(color).child(String.fromCodePoint(code + step));
+  if (font)
+    return div()
+      .flex_none()
+      .w(Math.round(size * width))
+      .font_family(font)
+      .text_size(size)
+      .text_color(color)
+      .child(String.fromCodePoint(code + step));
   if (instead.icon) return icon(instead.icon, color, size);
-  return div().flex_none().text_color(color).child(instead.word ?? "");
+  return div()
+    .flex_none()
+    .text_color(color)
+    .child(instead.word ?? "");
 }
 
-const percent = (share, color) => div().flex_none().text_color(color).child(`${Math.round(100 * share)}%`);
+/**
+ * @param {number} share
+ * @param {import("herdr").HexColour} color
+ */
+const percent = (share, color) =>
+  div()
+    .flex_none()
+    .text_color(color)
+    .child(`${Math.round(100 * share)}%`);
 
 // How much is used, as a pie that fills up; the number where the font is missing.
+/**
+ * @param {number} share
+ * @param {import("herdr").HexColour} color
+ */
 export function pie(share, color) {
   if (!nerdFont()) return percent(share, color);
   return glyph("pie", color, 12, Math.min(7, Math.max(0, Math.ceil(share * 8) - 1)));
 }
 
 // How much is left, as a battery that runs down.
+/**
+ * @param {number} share
+ * @param {import("herdr").HexColour} color
+ */
 export function battery(share, color) {
   if (!nerdFont()) return percent(share, color);
   const step = share >= 0.95 ? 0 : share < 0.05 ? 21 : Math.min(9, Math.max(1, Math.round(share * 10)));
@@ -80,6 +115,21 @@ export function battery(share, color) {
 }
 
 // A glyph with its number, or with what draws one. The words are in the tooltip.
+/**
+ * @param {string} key
+ * @param {string} name
+ * @param {import("gpui-kit").Element | string} text
+ * @param {string} tooltip
+ * @param {import("herdr").HexColour} color
+ * @param {import("herdr").HexColour} [glyphColor]
+ */
 export function fact(key, name, text, tooltip, color, glyphColor = color) {
-  return h_flex().id(key).flex_none().gap(AFTER_GLYPH).items_center().tooltip(tooltip).child(glyph(name, glyphColor)).child(typeof text === "string" ? div().text_color(color).child(text) : text);
+  return h_flex()
+    .id(key)
+    .flex_none()
+    .gap(AFTER_GLYPH)
+    .items_center()
+    .tooltip(tooltip)
+    .child(glyph(name, glyphColor))
+    .child(typeof text === "string" ? div().text_color(color).child(text) : text);
 }

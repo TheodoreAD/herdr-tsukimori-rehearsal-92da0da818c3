@@ -1,11 +1,26 @@
 // One call in a dialog, with as much of its output as the helper gives: scrollable, selectable,
 // copyable. Opened from a call's row in the timeline.
-import { div } from "gpui-kit";
+
 import { Editor, EditorState, h_flex, v_flex } from "gpui-base";
+import { div } from "gpui-kit";
 import { closeOverlay, theme } from "herdr";
-import { answer, codeFont, helper, icon, iconButton, KIND_ICON, kindColor } from "./ui.js";
+import { answer, codeFont, errorText, helper, icon, iconButton, KIND_ICON, kindColor } from "./ui.js";
+
+/** @typedef {{ session: string, call: string, title?: string, overlay: string }} CallProps */
+
+/**
+ * What the window draws from: filled in once the helper has answered.
+ * @typedef {object} CallWin
+ * @property {CallProps} props
+ * @property {import("gpui-base").EditorState | null} state
+ * @property {import("./types.js").CallDetail | null} detail
+ * @property {string} text
+ * @property {string} message
+ * @property {boolean} copied
+ */
 
 // What the dialog's one editor holds: the request, then what came back.
+/** @param {import("./types.js").CallDetail} d */
 function whole(d) {
   const asked = d.diff ? d.diff.map(([sign, text]) => (sign === "@" ? "⋯" : `${sign} ${text}`)).join("\n") : d.input;
   const prompt = d.kind === "shell" ? `$ ${asked}` : asked;
@@ -13,14 +28,21 @@ function whole(d) {
 }
 
 // Starts reading the call and returns what the window draws from.
+/**
+ * @param {CallProps} given
+ * @param {import("gpui-kit").AsyncContext} cx
+ * @returns {CallWin}
+ */
 export function openCallWindow(given, cx) {
+  /** @type {CallWin} */
   const win = { props: given, state: null, detail: null, text: "", message: "Reading…", copied: false };
   cx.spawn(async (cx) => {
+    /** @type {import("./types.js").Answer<{ calls?: import("./types.js").CallDetail[] }>} */
     let result;
     try {
       result = answer(await helper("call", "--id", given.session, "--call", given.call, "--full"));
     } catch (e) {
-      result = { message: String(e?.message ?? e) };
+      result = { message: errorText(e) };
     }
     const d = result.data?.calls?.[0];
     if (d) {
@@ -44,6 +66,10 @@ export function openCallWindow(given, cx) {
   return win;
 }
 
+/**
+ * @param {CallWin} win
+ * @param {import("./types.js").Theme} t
+ */
 export function callWindowView(win, t) {
   const d = win.detail;
   const head = h_flex()
@@ -54,7 +80,14 @@ export function callWindowView(win, t) {
     .border_b(1)
     .border_color(t.border)
     .child(icon(KIND_ICON[d?.kind] ?? "other", kindColor(t, d?.kind), 14))
-    .child(div().flex_1().min_w(0).truncate().font_semibold().child(win.props.title ?? d?.tool ?? "Call"));
+    .child(
+      div()
+        .flex_1()
+        .min_w(0)
+        .truncate()
+        .font_semibold()
+        .child(win.props.title ?? d?.tool ?? "Call"),
+    );
   if (d) {
     head.child(
       iconButton("window-copy", win.copied ? "check" : "copy", "Copy all of it", t, (cx) => {
