@@ -149,6 +149,23 @@ kind (yellow commands, green edits, blue lookups, purple subagents, red failures
 runs; click a segment to open that call. The thin bar at the foot of the card is its share of tokens
 beside the heaviest turn shown: cache read, cache write, new input, output.
 
+**The header's last line** names the model and effort beside what the session has read and written:
+from the cache, stored into it, new, and out, in the colours of the slim bar under each turn.
+
+**Under it are the status line's other facts**, less the folder, which the sidebar names: the branch
+with what is unpushed and uncommitted, the project's Python and Node, then how full the context is,
+how long the prompt cache lasts, what is left of the 5 hour and weekly limits, the session's cost
+and its time. The limits, the exact cost and the context's share are only told to a status line, so
+they show once a status line script saves its input to
+`$XDG_CACHE_HOME/claude-status/<session>.json`, as `config/statusline-command.sh` does.
+
+**Between turns stands a creature**, chosen by what the turn cost at the API's list prices: a sprout
+under $0.25, then a mushroom, a moth, a fox, a boar and, from $7, a horned beast. The cost is beside
+the time, and hovering the creature says how many tokens were read and how much of that from the
+cache. A subscription is not billed this way, and Anthropic does not publish how tokens count
+against the 5 hour and weekly limits; list price is the closest measure of one turn's share, since
+it weighs output, cache writes, cache reads and the model as they cost.
+
 **An open card** is a tree: the Reply first, as the account of the turn, then Subagents, Commands,
 Files (grouped by folder), Explored (reads, searches, web) and Other. The lists start open; a long
 one shows its first and last rows (six for files), and `⋯ N more` shows the rest. Every row opens. A
@@ -226,6 +243,10 @@ adds the patch to a sidebar that lacks it, installed earlier or not, and leaves 
 
 Which panel a space had open is remembered by folder as well as by space, so it also comes back
 after a reboot (`config/herdr-app/patches/better-tabs-panel-memory.patch`, added the same way).
+
+A space is named by its folder, whole, on a muted chip in the space's colour, where Better Sidebar
+draws a square with the initial. A project's header is a divider: its name between two lines, with
+no fill.
 
 ## Mononoke forest
 
@@ -318,10 +339,10 @@ herdr-app do layout.switch '{"name":"estro"}'
 `tasks/herdr.py` clones each upstream source at the commit security-reviewed on 2026-11-23, never a
 branch: `munza/herdr-mods` at `1abf4870` (2026-11-19, Apache-2.0) and `jankeesvw/herdr-issues` at
 `15ffaad0` (2026-11-03). Bump a pin only after reviewing the diff. An upstream mod already installed
-is left alone (delete its folder to reinstall it), except for the two patches under "Projects in the
-sidebar"; this repo's own mods are updated on every run. The layout is seeded: a machine that has it
-keeps its copy, so delete `layouts/estro.json` and re-run to take a newer one. Branch PR's Go helper
-is built with `GOTOOLCHAIN=local`.
+is left alone (delete its folder to reinstall it), except that the patches in `tasks/herdr.py`'s
+`_ADDED_PATCHES` are added where missing; this repo's own mods are updated on every run. The layout
+is seeded: a machine that has it keeps its copy, so delete `layouts/estro.json` and re-run to take a
+newer one. Branch PR's Go helper is built with `GOTOOLCHAIN=local`.
 
 | **Mod**                | **What it does**                                                            | **Review verdict**                                                                                                                                        |
 | ---------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
