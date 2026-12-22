@@ -1,4 +1,4 @@
-# herdr-tsukimori (changed on develop)
+# herdr-tsukimori (fixed on the release branch, changed on develop)
 
 Mods and a layout for the [Herdr](https://herdr.dev) terminal app: a session panel that shows what
 an agent has done in the focused terminal, a sidebar and toolbar, and a forest of small creatures
