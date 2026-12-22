@@ -5,20 +5,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   asciiJson,
-  makeDirCommand,
-  parseRpcReplies,
-  removeFilesCommand,
-  rpcCommand,
-} from "../../../config/herdr-app/mods/herdr-sessions/core/action-commands.js";
-import {
   listJsonlCommand,
+  makeDirCommand,
   osFamily,
   parseListing,
+  parseRpcReplies,
   parseStat,
   processTableCommand,
   readFromCommand,
+  removeFilesCommand,
+  rpcCommand,
   statCommand,
-} from "../../../config/herdr-app/mods/herdr-sessions/shared/os-commands.js";
+} from "../../../config/herdr-app/mods/herdr-sessions/core/os-commands.js";
 
 const WINDOWS_PREFIX = ["-NoProfile", "-NonInteractive", "-Command"];
 
