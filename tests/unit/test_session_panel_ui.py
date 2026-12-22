@@ -10,6 +10,7 @@ app's type file, so a method Herdr doesn't have fails here rather than in the wi
 # pyrefly: ignore-errors[explicit-any]
 # Structural: the records are JSON shaped like Claude Code's.
 
+import itertools
 import json
 import re
 import shutil
@@ -327,7 +328,7 @@ def _spent(out: int) -> list[dict[str, Any]]:
 def test_a_turn_says_what_it_cost_beside_its_time(panel):
     (shown,) = panel(_SHOW)["outlines"]
 
-    assert "$1.20" in shown
+    assert "$ 1.20" in shown  # the sign is drawn apart, fainter
     assert "sonnet-5-5" in shown
     assert "cached" in shown
     assert "stored" in shown
@@ -337,9 +338,12 @@ def test_each_creature_is_a_rectangle_of_pixels():
     source = (herdr_preview._MODS / "session-panel" / "views" / "sprigs.js").read_text(encoding="utf-8")
     drawn = re.findall(r'name: "([^"]+)",\s*rows: \[(.*?)\]', source, re.DOTALL)
 
-    assert len(drawn) == 6
+    assert len(drawn) == 7
     for name, rows in drawn:
         assert len({len(row) for row in re.findall(r'"([.a-z]+)"', rows)}) == 1, name
+    # A dearer turn's creature is taller, by a few pixels at a step, so none towers over its neighbour.
+    heights = [len(re.findall(r'"([.a-z]+)"', rows)) for _, rows in drawn]
+    assert all(0 < higher - lower <= 3 for lower, higher in itertools.pairwise(heights)), heights
 
 
 def test_the_header_shows_what_the_status_line_does(panel, tmp_path):
@@ -356,13 +360,13 @@ def test_the_header_shows_what_the_status_line_does(panel, tmp_path):
 
     (shown,) = panel(_SHOW)["outlines"]
 
-    assert "312k 31%" in shown
+    assert "312 k 31%" in shown
     assert "sonnet" not in shown  # no model call recorded yet
     assert "62%" in shown
     assert "% left" not in shown
-    assert "$4.20" in shown
+    assert "$ 4.20" in shown
     (nerd,) = panel(_SHOW, fonts=["CaskaydiaCove Nerd Font"])["outlines"]
-    assert "312k \U000f0aa0" in nerd  # three eighths of a pie
+    assert "312 k \U000f0aa0" in nerd  # three eighths of a pie
     assert "\U000f007f" in nerd  # a battery 60% full
     assert "31%" not in nerd
 
@@ -402,3 +406,20 @@ def test_the_plans_tab_is_there_only_with_the_skill_it_reads(panel, tmp_path):
 
     assert "view-plans" not in without
     assert "view-plans" in installed
+
+
+_REPORT = "\n".join(f"- finding {n:02d}" for n in range(30))
+
+
+@pytest.mark.parametrize(
+    "panel", [[_prompt("report", 1), _record("assistant", 2, {"type": "text", "text": _REPORT})]], indirect=True
+)
+def test_a_long_reply_shows_its_start_until_the_rest_is_asked_for(panel):
+    screen = panel(_SHOW, {"click": "clip-"}, _SHOW, {"click": "clip-"}, _SHOW)
+    short, whole, again = screen["outlines"]
+
+    assert "finding 11" in short
+    assert "finding 12" not in short
+    assert "\u22ef 18 more lines" in short
+    assert "finding 29" in whole
+    assert again == short

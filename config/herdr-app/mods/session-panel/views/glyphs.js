@@ -16,6 +16,7 @@ const FAMILIES = ["CaskaydiaCove Nerd Font", "CaskaydiaCove NF", "CaskaydiaCove 
 const GLYPHS = {
   time: [0xf051b, 0.75, { icon: "clock" }],
   working: [0xf051b, 0.75, { icon: "running" }],
+  agent_time: [0xf0674, 0.92, { icon: "spark" }], // the model at work, as against the clock on the wall
   prompt: [0xf075, 0.92, { icon: "prompt" }],
   agent: [0xf06a9, 0.92, { icon: "agent" }],
   terminal: [0xf120, 1.04, { icon: "terminal" }],
@@ -78,7 +79,7 @@ export function battery(share, color) {
   return glyph("battery", color, 12, step);
 }
 
-// A glyph with its number. The words are in the tooltip.
+// A glyph with its number, or with what draws one. The words are in the tooltip.
 export function fact(key, name, text, tooltip, color, glyphColor = color) {
-  return h_flex().id(key).flex_none().gap(AFTER_GLYPH).items_center().tooltip(tooltip).child(glyph(name, glyphColor)).child(div().text_color(color).child(text));
+  return h_flex().id(key).flex_none().gap(AFTER_GLYPH).items_center().tooltip(tooltip).child(glyph(name, glyphColor)).child(typeof text === "string" ? div().text_color(color).child(text) : text);
 }

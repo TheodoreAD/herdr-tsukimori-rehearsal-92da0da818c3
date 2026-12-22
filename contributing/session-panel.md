@@ -72,8 +72,35 @@ only as a nice to have that leaves the theme's major colours alone.
 - **A turn's order is the reply, then subagents, then the rest** (the user, 2026-12-20: "the
   subagents should be at the top"; and the replies "should be the first thing before the details,
   like subagents and commands and files, since that's the record of what's actually going on").
-- **The mod's own icons** (`icons/`), not a Nerd Font: the panel then needs no particular font.
-- **The mononoke share is small**: the sprig between turns and the agent's spirit in the header.
+- **Glyphs come from CaskaydiaCove Nerd Font, as in the status line** (the user, 2026-12-20), with
+  the mod's own icons (`icons/`) where the font is missing, so it needs no particular font.
+- **The mononoke share is small**: a creature at each turn and the agent's spirit in the header.
+
+## How it looks
+
+What the user settled over the looks of 2026-12-20. A new element follows these unasked.
+
+- **Glyphs over words.** No "left", no "≈", no space inside a duration (`1h09m`), no decimals in the
+  status lines' token counts. A tooltip holds the detail.
+- **Everything in the header stands in a pill** with what it belongs to. Numbers have one colour and
+  their units a fainter one; colour is left to glyphs, the model's name and git.
+- **A glyph is never the colour of its text.** Those that stand for time share one muted blue that
+  still shows (dim grey did not), wall clock and agent time have a glyph each, and a dollar sign is
+  green.
+- **No progress bars for the cache or the limits**: a pie for the context, a battery per limit. The
+  bar under each turn was asked about twice and became a plain line.
+- **Muted over contrasting.** Filled chips and bright bold names made the rest hard to read, and
+  blue dividers did not belong to the theme.
+- **A glyph has half a character of space after it**, by the drawn width of each glyph, and a row
+  that wraps keeps its icon level with its first line.
+- **A turn reads as one thing**: the reply flows from its prompt, a long one cut short, then the
+  activity ribbon in a band across the card.
+- **Creatures are original art, read at a glance** as a silhouette, in profile where it can be.
+  Their cost ladder (`views/sprigs.js`) is fixed dollar steps, $0, 0.25, 0.75, 2, 5, 12 and 30, each
+  creature about half as common as the one below. Checked on 2026-12-20 against 1,875 turns over 135
+  days: half cost under $0.39, nine in ten under $4.63, 99 in 100 under $34, the most $140.
+
+Judge a change on a picture of the running app (`inv herdr.shot`), not on the headless outline.
 
 ## Testing
 

@@ -6,10 +6,10 @@ import { h_flex, TextView, v_flex } from "gpui-base";
 import { agents, theme } from "herdr";
 import { creature } from "./creature.js";
 import { codeChip, languageTag, scriptView, toggle } from "./script.js";
-import { fact, glyph, monoFont } from "./glyphs.js";
+import { AFTER_GLYPH, fact, glyph, monoFont } from "./glyphs.js";
 import { headerRows } from "./status.js";
 import { creatureFor, sprig } from "./sprigs.js";
-import { clock, codeFont, compact, dated, duration, exactly, icon, iconButton, input, KIND_ICON, kindColor, money, stat, tint, total } from "./ui.js";
+import { clock, codeFont, compact, dated, duration, exactly, icon, iconButton, input, KIND_ICON, kindColor, money, price, stat, timeColor, tint, total, valueColor, whole, figure } from "./ui.js";
 
 // A long list shows its first and last rows, and an open one wherever it is, with `⋯` for the rest.
 const HEAD_ROWS = 3;
@@ -19,6 +19,8 @@ const INLINE_LINES = 14; // lines of an output shown in place; the dialog has th
 const INLINE_ASKED = 8; // and of what was asked: a script would otherwise bury what it printed
 const INLINE_CHARS = 420; // the same for one very long line, which wraps into many
 const INLINE_DIFF = 40;
+const REPLY_ROWS = 12; // of a reply shown until the rest is asked for
+const ROW_CHARS = 100; // about what one row of a reply holds
 const SEGMENTS = 20; // of a file's change bar
 const FULL_CHANGE = 1000; // lines that fill it
 const PATH_CHARS = 46; // of a path in a row, keeping its end
@@ -110,13 +112,13 @@ function delimiter(panel, t, turn, older, running) {
     .items_center()
     .font_family(monoFont())
     .text_size(10.5)
-    .text_color(t.dim)
+    .text_color(valueColor(t))
     .child(spentCreature(turn))
     .when(turn.start != null, (el) => el.child(div().id(`when-${turn.id}`).flex_none().tooltip(exactly(turn.start)).child(dated(turn.start))))
-    .when(turn.usd > 0, (el) => el.child(div().flex_none().text_color(t.ansi2).child(money(turn.usd))))
+    .when(turn.usd > 0, (el) => el.child(price(t, turn.usd)))
     .children(turnStats(t, turn, running))
     .child(div().flex_1().min_w(12).h(1).bg(t.border))
-    .when(idle >= IDLE_GAP, (el) => el.child(fact(`idle-${turn.id}`, "idle", duration(idle), "Quiet since the turn before", t.dim)));
+    .when(idle >= IDLE_GAP, (el) => el.child(fact(`idle-${turn.id}`, "idle", figure(duration(idle), valueColor(t)), "Quiet since the turn before", valueColor(t), timeColor(t))));
 }
 
 function turnBlock(panel, t, turn, index, status) {
@@ -127,9 +129,10 @@ function turnBlock(panel, t, turn, index, status) {
     .id(`turn-${turn.id}`)
     .gap(6)
     .px(10)
-    .py(8)
+    .pt(8)
+    .pb(open && turn.reply ? 4 : 8)
     .cursor_pointer()
-    .hover((s) => s.bg(t.hover))
+    .when(!open, (el) => el.hover((s) => s.bg(t.hover)))
     .on_click((_e, cx) => panel.toggle(turn.id, open, cx))
     .child(
       h_flex()
@@ -153,13 +156,55 @@ function turnBlock(panel, t, turn, index, status) {
     .border_color(running ? t.working : t.border)
     .bg(t.background)
     .overflow_hidden()
-    .child(head)
-    // Sets the prompt apart from what came of it, where anything follows.
-    .when(open || turn.calls.length > 0, (el) => el.child(div().w_full().h(1).bg(t.border)));
-  // The ribbon sits under a line: this one in a closed turn, the reply's in an open one.
-  if (open) card.child(tree(panel, t, turn));
-  else if (turn.calls.length) card.child(div().pl(27).pr(10).pt(2).pb(7).child(ribbon(panel, t, turn)));
+    .child(head);
+  // Prompt and reply read as one exchange; the line under them opens what was done.
+  if (open && turn.reply) card.child(replied(panel, t, turn));
+  if (turn.calls.length) {
+    card.child(div().w_full().h(1).bg(t.border));
+    // The ribbon has a band of its own, from edge to edge.
+    card.child(div().w_full().pl(27).pr(10).py(7).bg(t.raised).when(open, (el) => el.border_b(1).border_color(t.border)).child(ribbon(panel, t, turn)));
+    if (open) card.child(tree(panel, t, turn));
+  }
   return v_flex().id(`turn-box-${turn.id}`).flex_none().child(delimiter(panel, t, turn, older, running)).child(card);
+}
+
+// The start of a long reply: its lines until they would fill REPLY_ROWS rows of the panel, or null
+// when all of it is hardly more than that.
+function clipped(text) {
+  const lines = text.split("\n");
+  const tall = (line) => Math.max(1, Math.ceil(line.length / ROW_CHARS));
+  if (lines.reduce((rows, line) => rows + tall(line), 0) <= REPLY_ROWS + 3) return null;
+  const kept = [];
+  let room = REPLY_ROWS;
+  for (const line of lines) {
+    if (room <= 0) break;
+    kept.push(tall(line) > room ? `${line.slice(0, room * ROW_CHARS)}…` : line);
+    room -= tall(line);
+  }
+  let start = kept.join("\n").trimEnd();
+  // A code block cut in two is closed, or it would swallow what follows.
+  if ((start.match(/^\s*```/gm) ?? []).length % 2) start += "\n```";
+  return { start, hidden: lines.length - kept.length };
+}
+
+// The last reply, set as the prompt is, with its own mark where the prompt has its chevron.
+function replied(panel, t, turn) {
+  const key = `${turn.id}:reply`;
+  const long = clipped(turn.reply);
+  const open = !long || panel.isOpen(key, false);
+  const said = [markdown(open ? `reply-${turn.id}` : `reply-start-${turn.id}`, open ? turn.reply : long.start)];
+  if (long) {
+    const label = open ? "fewer" : long.hidden ? `${long.hidden} more lines` : "the rest";
+    said.push(ellipsis(t, `clip-${turn.id}`, open ? "⌃" : "⋯", label, (cx) => panel.toggle(key, open, cx)).pl(0));
+  }
+  return h_flex()
+    .id(`reply-box-${turn.id}`)
+    .px(10)
+    .pb(8)
+    .gap(6)
+    .items_start()
+    .child(h_flex().h(19).flex_none().items_center().child(icon("reply", t.dim, 11)))
+    .child(v_flex().flex_1().min_w(0).text_size(12.5).children(said).children(earlier(panel, t, turn)));
 }
 
 function turnStats(t, turn, running) {
@@ -170,25 +215,26 @@ function turnStats(t, turn, running) {
   const added = turn.files.reduce((n, f) => n + f.added, 0);
   const removed = turn.files.reduce((n, f) => n + f.removed, 0);
   const k = turn.tokens;
+  const value = valueColor(t);
   const stats = [];
   if (turn.seconds != null) {
-    stats.push(fact(`t-time-${turn.id}`, running ? "working" : "time", duration(turn.seconds), running ? "Working" : "How long it took", t.muted, running ? t.working : t.dim));
+    stats.push(fact(`t-time-${turn.id}`, running ? "working" : "time", figure(duration(turn.seconds), value), running ? "Working" : "How long it took", value, running ? t.working : timeColor(t)));
   }
-  if (subagents) stats.push(fact(`t-agent-${turn.id}`, "agent", String(subagents), "Subagents", t.muted, kindColor(t, "agent")));
-  if (commands) stats.push(fact(`t-cmd-${turn.id}`, "terminal", String(commands), "Commands", t.muted, kindColor(t, "shell")));
+  if (subagents) stats.push(fact(`t-agent-${turn.id}`, "agent", String(subagents), "Subagents", value, kindColor(t, "agent")));
+  if (commands) stats.push(fact(`t-cmd-${turn.id}`, "terminal", String(commands), "Commands", value, kindColor(t, "shell")));
   if (turn.files.length) {
     stats.push(
       h_flex()
         .id(`t-files-${turn.id}`)
-        .gap(4)
+        .gap(AFTER_GLYPH)
         .items_center()
         .tooltip("Files changed, lines added and removed")
         .child(glyph("edit", kindColor(t, "edit")))
-        .child(div().text_color(t.muted).child(String(turn.files.length)))
-        .child(lineCounts(t, added, removed)),
+        .child(div().text_color(value).child(String(turn.files.length)))
+        .child(div().pl(3).child(lineCounts(t, added, removed))),
     );
   }
-  if (failed) stats.push(fact(`t-fail-${turn.id}`, "failed", String(failed), "Calls that failed", t.muted, t.ansi1));
+  if (failed) stats.push(fact(`t-fail-${turn.id}`, "failed", String(failed), "Calls that failed", value, t.ansi1));
   if (total(k) > 0) {
     const tip = `Tokens: ${compact(k.read)} cache read, ${compact(k.write)} cache write, ${compact(k.in)} new, ${compact(k.out)} out`;
     const by = total(turn.agent_tokens) > 0 ? `; ${compact(total(turn.agent_tokens))} of them by subagents` : "";
@@ -199,10 +245,10 @@ function turnStats(t, turn, running) {
         .items_center()
         .tooltip(tip + by)
         .child(glyph("up", t.dim, 10))
-        .child(div().text_color(t.muted).child(compact(input(k))))
+        .child(figure(whole(input(k)), value))
         .child(div().w(4))
         .child(glyph("down", t.dim, 10))
-        .child(div().text_color(t.muted).child(compact(k.out))),
+        .child(figure(whole(k.out), value)),
     );
   }
   return stats;
@@ -225,8 +271,8 @@ function ribbon(panel, t, turn) {
         div()
           .id(`run-${turn.id}-${i}`)
           .flex_none()
-          .h(7)
-          .w(Math.min(64, 7 + 5 * (run.calls.length - 1)))
+          .h(10)
+          .w(Math.min(64, 8 + 5 * (run.calls.length - 1)))
           .rounded(2)
           .bg(run.failed ? t.ansi1 : kindColor(t, run.kind))
           .cursor_pointer()
@@ -279,7 +325,7 @@ function earlier(panel, t, turn) {
   const key = `${turn.id}:earlier`;
   const open = panel.isOpen(key, false);
   const count = said.length === 1 ? "1 earlier reply" : `${said.length} earlier replies`;
-  const nodes = [ellipsis(t, `more-${key}`, open ? "⌃" : "⋯", count, (cx) => panel.toggle(key, open, cx))];
+  const nodes = [ellipsis(t, `more-${key}`, open ? "⌃" : "⋯", count, (cx) => panel.toggle(key, open, cx)).pl(0)];
   if (open) {
     said.forEach((reply, i) => {
       nodes.push(
@@ -300,28 +346,6 @@ function earlier(panel, t, turn) {
 
 function tree(panel, t, turn) {
   const body = v_flex().px(8).pt(2).pb(6).text_size(12).min_w(0);
-  // The reply first: it is the account of the turn, and the rest is its detail.
-  if (turn.reply) {
-    const key = `${turn.id}:reply`;
-    const open = panel.isOpen(key, true);
-    body.child(
-      row(`sec-${key}`, t, {
-        open,
-        name: "reply",
-        color: t.muted,
-        main: open ? div().font_medium().child("Reply") : div().flex_1().min_w(0).truncate().text_color(t.muted).child(turn.reply.split("\n")[0]),
-        onClick: (cx) => panel.toggle(key, open, cx),
-      }),
-    );
-    if (open) {
-      body.child(branch(t, [markdown(`reply-${turn.id}`, turn.reply), ...earlier(panel, t, turn)]));
-    }
-  }
-  // Under the reply: each segment opens one of the calls listed below.
-  if (turn.calls.length) {
-    const box = div().pl(19).py(5).child(ribbon(panel, t, turn));
-    body.child(turn.reply ? box.mt(5).border_t(1).border_color(t.border) : box);
-  }
   for (const section of SECTIONS) {
     let calls = turn.calls.filter((c) => section.kinds.includes(c.kind));
     // A file that was changed has its row from the turn's file list; only failed edits need one here.
@@ -625,7 +649,7 @@ function subagent(panel, t, call) {
   const box = v_flex().gap(4).pl(16).pt(2).pb(6).min_w(0);
   const facts = h_flex().flex_wrap().gap(10).text_size(11);
   if (a.type) facts.child(stat(`a-type-${call.id}`, "agent", a.type, "Kind of subagent", t.muted, kindColor(t, "agent")));
-  if (a.seconds != null) facts.child(stat(`a-time-${call.id}`, call.done ? "clock" : "running", duration(a.seconds), call.done ? "How long it took" : "Working", t.muted, call.done ? t.dim : t.working));
+  if (a.seconds != null) facts.child(stat(`a-time-${call.id}`, call.done ? "clock" : "running", figure(duration(a.seconds), t.muted), call.done ? "How long it took" : "Working", t.muted, call.done ? timeColor(t) : t.working));
   facts.child(stat(`a-calls-${call.id}`, "terminal", String(a.calls.length + a.earlier), "Calls it made", t.muted, t.dim));
   if (total(a.tokens) > 0) {
     facts.child(stat(`a-in-${call.id}`, "up", compact(input(a.tokens)), "Tokens read", t.muted, t.dim));

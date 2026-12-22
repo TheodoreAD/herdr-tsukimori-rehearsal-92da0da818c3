@@ -159,10 +159,15 @@ The **Session** button in the Estro tab bar opens a panel in the right-hand stac
 focused terminal. Its **Timeline** tab shows the terminal's Claude Code session, one card per
 prompt, newest first and the newest open.
 
+**Every number in these lines has one colour**, its unit or sign fainter, and token counts are whole
+(`2M`, `45k`); hover for the decimals. Colour is left to the glyphs, the model's name, git and the
+green dollar sign. The glyphs that stand for time share one muted blue.
+
 **The header** has the session's title, then two rows that hold what a status line would, less the
-folder, which the sidebar names. The first is what the session did and where it stands: its time,
-its cost, prompts, subagents, commands, files changed and tool calls, the branch in a pill with what
-is unpushed and uncommitted, and the version of each toolchain the project uses (Python from its
+folder, which the sidebar names. The first is what the session did and where it stands: wall clock
+time and agent time (the part spent waiting on the model, with a spark for its glyph), its cost,
+prompts, subagents, commands, files changed and tool calls, the branch in a pill with what is
+unpushed and uncommitted, and the version of each toolchain the project uses (Python from its
 `.venv`; Node, Rust and Go when it has their project file). The second is what it runs on and what
 is running out: model and effort; the context's tokens with a pie of the window filled; how long the
 prompt cache lasts; for the 5 hour and weekly limits a battery of what is left and the time until it
@@ -184,30 +189,32 @@ before that, the year too when it isn't this one; hover for the exact moment), i
 took, its subagents, commands, files with lines added and removed, failed calls, tokens read and
 written, and a moon with how long nothing happened before it.
 
-**A card** holds the prompt, then a line. The **activity ribbon** has one segment for each run of
-tool calls of one kind (yellow commands, green edits, blue lookups, purple subagents, red failures),
-wider for longer runs; click a segment to open that call. A closed card shows it under that line, an
-open one under a line below the reply.
+**A card** holds the prompt and, when open, the reply under it (a long one cut short until you ask
+for the rest), marked with an arrow, with the earlier replies folded below. The **activity ribbon**
+has a band of its own under a line across the card: one segment for each run of tool calls of one
+kind (yellow commands, green edits, blue lookups, purple subagents, red failures), wider for longer
+runs; click a segment to open that call.
 
 **The status line is empty inside Herdr**, since the panel shows the same. Both status line scripts
 do this when `HC_TERMINAL_ID` is set; `CLAUDE_STATUSLINE=on` shows the line there anyway, and `off`
 hides it everywhere.
 
 **A turn's creature** is chosen by what the turn cost at the API's list prices: a sprout under
-$0.25, then a mushroom, a moth, a fox, a boar and, from $7, a horned beast. The cost is beside the
-time, and hovering the creature says how many tokens were read and how much of that from the cache.
-A subscription is not billed this way, and Anthropic does not publish how tokens count against the 5
-hour and weekly limits; list price is the closest measure of one turn's share, since it weighs
-output, cache writes, cache reads and the model as they cost.
+$0.25, a mushroom from there, a moth from $0.75, a fox from $2, a boar from $5, a bear from $12 and,
+from $30, a stag spirit with light in its antlers. The cost is beside the time, and hovering the
+creature says how many tokens were read and how much of that from the cache. A subscription is not
+billed this way, and Anthropic does not publish how tokens count against the 5 hour and weekly
+limits; list price is the closest measure of one turn's share, since it weighs output, cache writes,
+cache reads and the model as they cost.
 
-**An open card** is a tree: the Reply first, as the account of the turn, then Subagents, Commands,
-Files (grouped by folder), Explored (reads, searches, web) and Other. The lists start open; a long
-one shows its first and last rows (six for files), and `⋯ N more` shows the rest. Every row opens. A
-file shows the lines each edit changed, and its segments how large the change is, on one scale that
-fills at 1,000 lines, green for added and red for removed. The two arrows in the header open or
-close every turn, and the palette also has **open the latest command and edit**, **open the latest
-subagent** and **the latest command's output in a window** (bind `session-panel.latest`, `.subagent`
-or `.output` in `keys.json` for a key).
+**Under the ribbon an open card** is a tree: Subagents, Commands, Files (grouped by folder),
+Explored (reads, searches, web) and Other. The lists start open; a long one shows its first and last
+rows (six for files), and `⋯ N more` shows the rest. Every row opens. A file shows the lines each
+edit changed, and its segments how large the change is, on one scale that fills at 1,000 lines,
+green for added and red for removed. The two arrows in the header open or close every turn, and the
+palette also has **open the latest command and edit**, **open the latest subagent** and **the latest
+command's output in a window** (bind `session-panel.latest`, `.subagent` or `.output` in `keys.json`
+for a key).
 
 **In Explored, a path is set off as code on its own ground**, and a search as its pattern and where
 it looked. Regular expressions and globs are coloured by their parts, there and in commands: the
