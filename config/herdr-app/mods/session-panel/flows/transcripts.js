@@ -10,6 +10,7 @@ import { CACHE_VERSION, emptyState, feed } from "../core/turns.js";
 import { DataError, HostError } from "../shared/errors.js";
 import { isRecord } from "../shared/json.js";
 import { READ_LIMIT_BYTES } from "../shared/os-access.js";
+import { eachPiece } from "../shared/slices.js";
 import { baseName, utf8Length } from "../shared/text.js";
 import { keepState } from "./store.js";
 
@@ -24,7 +25,9 @@ export class TranscriptGone extends DataError {}
 
 /**
  * The complete lines written to a file after `offset`, in pieces, and where the last of them ends. A
- * last line that has no line break yet is not read: it may still be being written.
+ * last line that has no line break yet is not read: it may still be being written. Parsing a read in
+ * one go could outrun the engine's time limit, so it is cut into pieces, with a pause whenever a
+ * slice has used up SLICE_MS.
  * @param {Host} host
  * @param {string} path
  * @param {number} offset
@@ -38,20 +41,22 @@ export async function readAppended(host, path, offset, size, onLines, budget = N
   let want = CHUNK_BYTES;
   while (at < size && at - offset < budget) {
     const text = await host.readFrom(path, at, want);
-    const bytes = utf8Length(text);
-    if (bytes === 0) break;
+    if (text.length === 0) break;
     const lastBreak = text.lastIndexOf("\n");
     if (lastBreak < 0) {
-      if (at + bytes >= size) break; // the end of the file, and its line is not finished
+      if (at + utf8Length(text) >= size) break; // the end of the file, and its line is not finished
       if (want >= READ_LIMIT_BYTES) throw new DataError(`a line of ${path} is longer than ${READ_LIMIT_BYTES} bytes`);
       want = Math.min(want * 2, READ_LIMIT_BYTES);
       continue;
     }
     want = CHUNK_BYTES;
-    const whole = text.slice(0, lastBreak + 1);
-    // Not splitlines(): that also splits on characters that can sit inside a JSON string.
-    onLines(whole.split("\n"));
-    at += utf8Length(whole);
+    await eachPiece(host, text.slice(0, lastBreak + 1), (piece) => {
+      // Not splitlines(): that also splits on characters that can sit inside a JSON string.
+      const lines = piece.split("\n");
+      lines.pop(); // the piece ends with a break, so what follows it is nothing
+      onLines(lines);
+      at += utf8Length(piece);
+    });
   }
   return at;
 }
