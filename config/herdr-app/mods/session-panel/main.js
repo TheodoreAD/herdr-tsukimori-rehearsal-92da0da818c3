@@ -1,32 +1,54 @@
-// Session panel: the Claude Code session in the focused terminal, as a prompt timeline. For each
-// prompt: when it was sent, how long the work took, the files it changed with lines added and
-// removed, the commands it ran, the subagents it started and the start of the final reply. Newest
-// prompt first, and the newest one open.
+// Session panel: what the focused terminal's Claude Code session has done, and what its repo has
+// planned.
+//
+// Timeline: for each prompt, when it was sent, how long the work took, the files it changed with
+// lines added and removed, the commands it ran, the subagents it started and the start of the
+// final reply. Newest prompt first, and the newest one open.
+// Plans: the open plans of the repo the terminal is in, from the repo and the plans store: what
+// is in progress, planned or blocked first, then the most recently updated ideas, with the date
+// each was created and last updated.
 //
 // This mod only draws. session_data.py beside this file reads Claude Code's transcripts and
-// prints the JSON; its docstring says what is read, what is cached and where. It runs through uv
-// on every OS, so the panel needs no hook and nothing installed in Claude Code.
+// plan-conveyor's listing and prints the JSON; its docstring says what is read, what is cached and
+// where. It runs through uv on every OS, so the panel needs no hook and nothing installed in
+// Claude Code.
 //
 // Follows the focused terminal: it looks up the terminal's shell pid and asks the helper for the
 // session running under it. A terminal on another machine is not supported yet.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, appHome, checking, focused, terminals, theme, window } from "herdr";
+import { agents, exec, appHome, checking, focused, notify, terminals, theme, window } from "herdr";
 
 const CHECK_MS = 1500; // how often to look for a changed focus, which is cheap
-const REFRESH_MS = 4000; // how often to read the transcript again while the window is shown
+const REFRESH_MS = 4000; // how often to read the transcript again while the timeline is shown
+const PLANS_MS = 20_000; // plans change rarely, and listing them costs half a second
 const TURNS = 40;
 const SHOWN_COMMANDS = 4; // a long turn runs dozens, and listing them all buries its files and reply
 const LOCAL_TERMINAL = /^t[0-9a-z]+$/;
+const GROUPS = ["in-progress", "planned", "blocked", "idea"]; // the order plans are listed in
+// Not from the theme: its green is as pale as its amber, and the two dots read as one colour.
+const READY = "#34d168";
 
 // uv picks a Python of at least the helper's floor on every OS. A bare `python` won't do: on
 // Windows it can be a PowerShell shim, which exec cannot start.
 function helper(...args) {
   const script = `${appHome()}/mods/session-panel/session_data.py`;
   return exec("uv", ["run", "--no-project", "--python", ">=3.11", "--color", "never", script, ...args], {
-    timeout: 30_000,
+    timeout: 60_000,
   });
+}
+
+// The helper's last line of output as an object, or the reason it gave nothing.
+function answer(r) {
+  try {
+    const data = JSON.parse(r.stdout.trim().split("\n").pop() || "{}");
+    if (data.error) return { message: data.error };
+    if (r.code === 0) return { data };
+  } catch (_e) {
+    // fall through to stderr
+  }
+  return { message: r.stderr.trim().split("\n").pop() || `exit code ${r.code}` };
 }
 
 function duration(seconds) {
@@ -47,14 +69,35 @@ function totals(turn) {
   return { added, removed };
 }
 
+// Why an `hc` command failed, in words: piped, hc prints its errors as {"error": {...}}.
+function failure(r) {
+  const line = r.stderr.trim().split("\n").pop() || r.stdout.trim().split("\n").pop() || "";
+  try {
+    return JSON.parse(line).error.message;
+  } catch (_e) {
+    return line || `exit code ${r.code}`;
+  }
+}
+
+const plural = (n, word) =>`${n} ${word}${n === 1 ? "" : "s"}`;
+const groupLabel = (group, n) => (group === "idea" ? (n === 1 ? "idea" : "ideas") : group.replace("-", " "));
+
 export default class SessionPanel extends View {
   init(_props, cx) {
-    this.data = null; // the helper's answer for the focused terminal
+    this.view = localStorage.getItem("view") === "plans" ? "plans" : "timeline"; // kept across reloads
+    this.data = null; // the timeline for the focused terminal
     this.message = "Focus a terminal that runs Claude Code.";
     this.terminal = null; // whose session this.data is
     this.open = new Map(); // turn id -> true/false, once the user has clicked it
     this.busy = false;
     this.last = 0;
+    this.plans = null; // the plans of the focused terminal's repo
+    this.plansMessage = "Focus a terminal in a repo.";
+    this.plansFor = null; // the folder this.plans is for
+    this.plansBusy = false;
+    this.plansAt = 0;
+    this.openPlans = new Set(); // paths of the plans whose open questions are shown
+    this.lastAgent = null; // the agent pane selected last, which Start falls back to
     if (checking()) return;
     cx.timer.every(CHECK_MS, (cx) => this.tick(cx));
     this.tick(cx);
@@ -62,14 +105,34 @@ export default class SessionPanel extends View {
 
   tick(cx) {
     if (window()?.visible === false) return;
-    const address = focused()?.terminal ?? null;
+    const f = focused();
+    const address = f?.terminal ?? null;
+    const cwd = f?.cwd ?? null;
+    if (agents().some((a) => a.address === address)) this.lastAgent = address;
     if (address !== this.terminal) {
       this.terminal = address;
       this.data = null;
-      this.refresh(cx);
+      this.last = 0;
+    }
+    if (cwd !== this.plansFor) {
+      this.plansFor = cwd;
+      this.plans = null;
+      this.plansAt = 0;
+    }
+    if (this.view === "plans") {
+      if (Date.now() - this.plansAt >= PLANS_MS) this.refreshPlans(cx);
     } else if (Date.now() - this.last >= REFRESH_MS) {
       this.refresh(cx);
     }
+  }
+
+  show(view, cx) {
+    this.view = view;
+    localStorage.setItem("view", view);
+    this.last = 0;
+    this.plansAt = 0;
+    cx.notify();
+    this.tick(cx);
   }
 
   refresh(cx) {
@@ -89,23 +152,46 @@ export default class SessionPanel extends View {
     }
     this.busy = true;
     cx.spawn(async (cx) => {
-      let data = null;
-      let message = null;
+      let result;
       try {
-        const r = await helper("session", "--pid", String(terminal.pid), "--limit", String(TURNS));
-        const answer = JSON.parse(r.stdout.trim().split("\n").pop() || "{}");
-        if (answer.error) message = answer.error === "no running Claude Code session under that process"
-          ? "No Claude Code session runs in this terminal."
-          : answer.error;
-        else if (r.code === 0) data = answer;
-        else message = (r.stderr.trim().split("\n").pop() || `exit code ${r.code}`);
+        result = answer(await helper("session", "--pid", String(terminal.pid), "--limit", String(TURNS)));
       } catch (e) {
-        message = String(e?.message ?? e);
+        result = { message: String(e?.message ?? e) };
       }
       this.busy = false;
       if (this.terminal === address) {
-        this.data = data;
-        this.message = message ?? this.message;
+        this.data = result.data ?? null;
+        this.message =
+          result.message === "no running Claude Code session under that process"
+            ? "No Claude Code session runs in this terminal."
+            : (result.message ?? this.message);
+      }
+      cx.notify();
+    });
+  }
+
+  refreshPlans(cx) {
+    if (this.plansBusy) return;
+    const cwd = this.plansFor;
+    this.plansAt = Date.now();
+    if (!cwd || (this.terminal && !LOCAL_TERMINAL.test(this.terminal))) {
+      this.plans = null;
+      this.plansMessage = cwd ? "Terminals on another machine are not supported yet." : "Focus a terminal in a repo.";
+      cx.notify();
+      return;
+    }
+    this.plansBusy = true;
+    cx.spawn(async (cx) => {
+      let result;
+      try {
+        result = answer(await helper("plans", "--cwd", cwd));
+      } catch (e) {
+        result = { message: String(e?.message ?? e) };
+      }
+      this.plansBusy = false;
+      if (this.plansFor === cwd) {
+        this.plans = result.data ?? null;
+        this.plansMessage = result.message ?? this.plansMessage;
       }
       cx.notify();
     });
@@ -117,18 +203,54 @@ export default class SessionPanel extends View {
 
   render(_cx) {
     const t = theme();
-    const root = v_flex().id("session-panel").size_full().min_h(0).bg(t.surface).text_size(13).text_color(t.foreground);
-    if (!this.data) {
-      return root.p(16).text_color(t.dim).child(this.busy ? "Reading the session…" : this.message);
-    }
-    const d = this.data;
-    const header = h_flex()
-      .h(36)
-      .px(14)
-      .gap(8)
+    return v_flex()
+      .id("session-panel")
+      .size_full()
+      .min_h(0)
+      .bg(t.surface)
+      .text_size(13)
+      .text_color(t.foreground)
+      .child(this.switcher(t))
+      .child(this.view === "plans" ? this.plansView(t) : this.timelineView(t));
+  }
+
+  switcher(t) {
+    const button = (view, label) => {
+      const active = this.view === view;
+      return div()
+        .id(`view-${view}`)
+        .px(10)
+        .py(4)
+        .rounded(6)
+        .text_size(12)
+        .text_color(active ? t.foreground : t.muted)
+        .when(active, (el) => el.bg(t.raised))
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => this.show(view, cx))
+        .child(label);
+    };
+    return h_flex()
+      .h(38)
+      .px(10)
+      .gap(4)
       .items_center()
       .border_b(1)
       .border_color(t.border)
+      .child(button("timeline", "Timeline"))
+      .child(button("plans", "Plans"));
+  }
+
+  timelineView(t) {
+    if (!this.data) {
+      return div().p(16).text_color(t.dim).child(this.busy ? "Reading the session…" : this.message);
+    }
+    const d = this.data;
+    const header = h_flex()
+      .h(32)
+      .px(14)
+      .gap(8)
+      .items_center()
       .child(div().w(7).h(7).rounded(4).bg(d.status === "busy" ? t.working : t.idle))
       .child(div().flex_1().min_w(0).truncate().font_semibold().child(d.title ?? "Claude Code session"))
       .child(div().text_size(11.5).text_color(t.dim).child(`${d.prompts} prompts`));
@@ -138,7 +260,7 @@ export default class SessionPanel extends View {
       .min_h(0)
       .overflow_y_scrollbar()
       .children(d.turns.map((turn, i) => this.turn(t, turn, i)));
-    return root.child(header).child(list);
+    return v_flex().flex_1().min_h(0).child(header).child(list);
   }
 
   turn(t, turn, index) {
@@ -147,9 +269,9 @@ export default class SessionPanel extends View {
     const facts = [
       clock(turn.start),
       duration(turn.seconds),
-      turn.files.length ? `${turn.files.length} file${turn.files.length === 1 ? "" : "s"}` : null,
-      turn.commands.length ? `${turn.commands.length} command${turn.commands.length === 1 ? "" : "s"}` : null,
-      turn.subagents.length ? `${turn.subagents.length} subagent${turn.subagents.length === 1 ? "" : "s"}` : null,
+      turn.files.length ? plural(turn.files.length, "file") : null,
+      turn.commands.length ? plural(turn.commands.length, "command") : null,
+      turn.subagents.length ? plural(turn.subagents.length, "subagent") : null,
     ].filter(Boolean);
     const head = v_flex()
       .id(`turn-${turn.id}`)
@@ -208,5 +330,153 @@ export default class SessionPanel extends View {
     }
     if (turn.reply) body.child(div().pt(2).text_color(t.foreground).child(turn.reply));
     return body;
+  }
+
+  plansView(t) {
+    if (!this.plans) {
+      return div().p(16).text_color(t.dim).child(this.plansBusy ? "Listing plans…" : this.plansMessage);
+    }
+    const counts = Object.entries(this.plans.counts)
+      .sort(([a], [b]) => GROUPS.indexOf(a) - GROUPS.indexOf(b))
+      .map(([group, n]) => `${n} ${groupLabel(group, n)}`)
+      .join(" · ");
+    const header = h_flex()
+      .h(32)
+      .px(14)
+      .items_center()
+      .text_size(11.5)
+      .text_color(t.dim)
+      .child(div().flex_1().min_w(0).truncate().child(counts))
+      .child(div().child(`${this.plans.plans.length} shown`));
+    const list = v_flex()
+      .id("session-plans")
+      .flex_1()
+      .min_h(0)
+      .overflow_y_scrollbar()
+      .children(this.plans.plans.map((p) => this.plan(t, p)));
+    return v_flex().flex_1().min_h(0).child(header).child(list);
+  }
+
+  // The agent Start types into: the focused one, else the agent pane selected last, else the one an
+  // agent block shows. Selecting a shell or the panel itself therefore doesn't lose the target.
+  target() {
+    const list = agents();
+    const f = focused();
+    for (const address of [f?.terminal, this.lastAgent, f?.agent]) {
+      const agent = list.find((a) => a.address === address);
+      if (agent) return agent;
+    }
+    return null;
+  }
+
+  // Start a plan in the target agent: one line, which points the agent at the plan-conveyor
+  // skill's `clarify` guide. The procedure for asking the open questions lives in the skill, so any
+  // agent and any machine gets the same interview. It never types into an agent that is working.
+  // That is checked here rather than with `hc send --if idle`, because hc keeps calling a finished
+  // agent "done" after it has been looked at, and so refuses it. hc itself refuses a blocked agent
+  // and waits for a draft the person has not finished.
+  start(p, cx) {
+    const agent = this.target();
+    if (!agent || !LOCAL_TERMINAL.test(agent.address)) {
+      notify({ title: "Start plan", body: "Select an agent pane on this computer first.", level: "warning" });
+      return;
+    }
+    if (agent.status === "working" || agent.status === "blocked") {
+      notify({ title: "Plan not started", body: `That agent is ${agent.status}. Press Start when it has finished.`, level: "warning" });
+      return;
+    }
+    const address = agent.address;
+    const text =
+      `Start the plan ${p.path}. Run \`python3 ~/.agents/skills/plan-conveyor/scripts/plans.py guide clarify\` ` +
+      "and follow it: ask me the plan's open questions one at a time.";
+    cx.spawn(async (_cx) => {
+      let failed = null;
+      try {
+        const r = await exec("hc", ["send", address, text], { timeout: 30_000 });
+        if (r.code !== 0) failed = failure(r);
+      } catch (e) {
+        failed = String(e?.message ?? e);
+      }
+      if (failed) notify({ title: "Plan not started", body: failed, level: "warning" });
+      else notify({ title: "Plan started", body: `${p.title}: sent to ${agent.title || agent.app || address}`, level: "success" });
+    });
+  }
+
+  plan(t, p) {
+    // An in-progress plan's light says whether it can be worked on: solid green when no question is
+    // open, a hollow amber ring while it waits for answers, so shape tells them apart too.
+    const waiting = p.status === "in-progress" && p.questions > 0;
+    const color = p.status === "in-progress" ? (waiting ? t.working : READY) : p.status === "planned" ? t.accent : p.status.startsWith("blocked") ? t.blocked : t.dim;
+    const dot = div().w(8).h(8).rounded(4);
+    const facts = [
+      p.status.startsWith("blocked") ? "blocked" : p.status,
+      p.created ? `created ${p.created}` : null,
+      p.updated ? `updated ${p.updated}` : null,
+      p.questions ? plural(p.questions, "open question") : null,
+      p.where === "store" ? "store" : null,
+    ].filter(Boolean);
+    const questions = p.open_questions ?? [];
+    const open = this.openPlans.has(p.path);
+    // The dot, title and facts open the questions; the Start button beside them is a separate target,
+    // so pressing it does not also fold or unfold the row. The fold arrow sits under the dot, away
+    // from Start, where it would read as that button's play glyph.
+    const marks = v_flex()
+      .w(8)
+      .flex_none()
+      .items_center()
+      .gap(3)
+      .child(h_flex().h(18).items_center().child(waiting ? dot.border_2().border_color(color) : dot.bg(color)))
+      // A fixed height: the line box of text this size would push the row apart.
+      .when(questions.length > 0, (el) =>
+        el.child(h_flex().h(14).items_center().child(div().text_size(17).text_color(t.muted).child(open ? "▾" : "▸"))),
+      );
+    const label = h_flex()
+      .id(`plan-${p.file}`)
+      .flex_1()
+      .min_w(0)
+      .gap(8)
+      .items_start()
+      .when(questions.length > 0, (el) =>
+        el.cursor_pointer().on_click((_e, cx) => {
+          if (open) this.openPlans.delete(p.path);
+          else this.openPlans.add(p.path);
+          cx.notify();
+        }),
+      )
+      .child(marks)
+      .child(
+        v_flex()
+          .flex_1()
+          .min_w(0)
+          .gap(3)
+          .child(div().h(18).truncate().text_color(t.foreground).child(p.title))
+          .child(div().text_size(11.5).text_color(t.dim).child(facts.join(" · "))),
+      );
+    const start = div()
+      .id(`start-${p.file}`)
+      .px(8)
+      .py(2)
+      .rounded(5)
+      .border_1()
+      .border_color(t.border)
+      .text_size(11)
+      .text_color(t.muted)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.raised))
+      .on_click((_e, cx) => this.start(p, cx))
+      .child("Start");
+    const head = h_flex().gap(8).items_start().px(14).py(9).hover((s) => s.bg(t.hover)).child(label).child(start);
+    const box = v_flex().id(`plan-box-${p.file}`).border_b(1).border_color(t.border).child(head);
+    if (!open) return box;
+    return box.child(
+      v_flex()
+        .gap(8)
+        .pl(30)
+        .pr(14)
+        .pb(10)
+        .text_size(12)
+        .text_color(t.muted)
+        .children(questions.map((q, i) => h_flex().id(`q-${p.file}-${i}`).gap(8).items_start().child(div().text_color(t.dim).child("?")).child(div().flex_1().min_w(0).child(q)))),
+    );
   }
 }
