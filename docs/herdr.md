@@ -190,6 +190,43 @@ adds the patch to a sidebar that lacks it, installed earlier or not, and leaves 
 Which panel a space had open is remembered by folder as well as by space, so it also comes back
 after a reboot (`config/herdr-app/patches/better-tabs-panel-memory.patch`, added the same way).
 
+## Mononoke forest
+
+A small pixel-art forest at the foot of the Estro sidebar: trees, moss, pools of a stream and
+fireflies, on whatever colour the theme gives the sidebar, with a second, paler set for light mode.
+It is this repo's own `mononoke-forest` mod (`config/herdr-app/mods/mononoke-forest/`): `scene.js`
+places the pixels and `main.js` draws them as rectangles. Nothing moves, runs or polls. A wider
+sidebar shows more forest.
+
+As with the Session button, a machine that already has `layouts/estro.json` keeps its copy without
+the strip: delete the copy and run `inv herdr.install-mods`. To remove it, delete the `forest` block
+from that file.
+
+## Agent states as forest spirits
+
+An agent's state mark is a small animated creature instead of a spinner, ring or dot: in the
+sidebar, on tabs and in pane headers. There are eight (owl, sprout, mushroom, frog, snail, hedgehog,
+fox, moth), and each agent gets one from its address, so it is the same one everywhere it shows. The
+colour is still the state's, and so is the pose:
+
+- **Working** — busy, bobbing.
+- **Needs you** — wide-eyed and restless, next to the "Needs you" label where there was one.
+- **Done** — content, with a hop now and then.
+- **Idle** — asleep, under a drifting "z".
+
+The pictures are 11 × 11 maps in `config/herdr-app/creatures.txt`. `inv herdr.render-creatures`
+turns them into a colour font, committed under the `mononoke-forest` mod, which Herdr animates
+natively: no timer and no script runs per frame. `config/herdr-app/shared/creature.js` picks the
+letters, and one patch each swaps it into Better Sidebar, Better Tabs and Better Changes
+(`config/herdr-app/patches/*-creatures.patch`).
+
+- **Restart Herdr after the font changes.** It loads each font file once.
+- **Colours are the built-in themes'** (`graphite`, `ink`, `moss`, `paper`), baked into the font: a
+  custom theme's state colours don't reach the creatures.
+- **Without the `mononoke-forest` mod** there is no font, and the marks show as missing letters.
+- **To go back to the plain marks**, delete the three patched mods' folders, drop their `-creatures`
+  lines from `tasks/herdr.py`, and run `inv herdr.install-mods`.
+
 ## Themes
 
 Built in: `graphite`, `ink`, `moss` (dark), `paper` (light). Switch in Settings → Look, or
@@ -198,6 +235,12 @@ Built in: `graphite`, `ink`, `moss` (dark), `paper` (light). Switch in Settings 
 `ansi` list; any terminal colour scheme maps onto those fields. A theme named like a layout shows
 only while that layout is active. The [gallery](https://herdr.dev/gallery) has community themes;
 none are installed.
+
+This repo ships two of its own in `config/herdr-app/themes/`, installed by `inv herdr.install-mods`:
+`mononoke`, a dark forest, and `mononoke-mist`, a pale morning one. `app.theme` sets the half of the
+layout's theme that matches the theme's lightness, so choosing both keeps light and dark following
+the system. `herdr-app do app.theme '{"name":"graphite"}'` and `'{"name":"paper"}'` go back to what
+Estro started with.
 
 ## Estro layout and mods
 

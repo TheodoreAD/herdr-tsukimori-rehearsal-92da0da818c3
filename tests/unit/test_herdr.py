@@ -94,6 +94,7 @@ def test_install_mods_updates_this_repos_own_mod_but_not_an_upstream_one(app_hom
     (own / "herdr-sessions").mkdir(parents=True)
     (own / "herdr-sessions" / "mod.json").write_text('{"v": 1}\n', encoding="utf-8")
     monkeypatch.setattr(herdr, "_OWN_MODS_DIR", own)
+    monkeypatch.setattr(herdr, "_CREATURE_MODS", ())  # its source is not in the stand-in repo
     monkeypatch.setattr(herdr, "_REPO_ROOT", tmp_path)
     monkeypatch.setattr(deploy, "_REPO_ROOT", tmp_path)
     (tmp_path / "config" / "herdr-app" / "layouts").mkdir(parents=True)
@@ -127,7 +128,11 @@ def test_install_mods_leaves_an_existing_mod_and_its_edits_alone(app_home):
     herdr.install_mods(context)
 
     for name in ("better-tabs", "better-changes", "branch-pr"):
-        assert sorted(p.name for p in (app_home / "mods" / name).iterdir()) == ["mine"]
+        folder = app_home / "mods" / name
+        files = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
+        # The spirits' module is a new file beside the mod's own, inert unless a patch imports it.
+        assert files == ["mine", *(["views/creature.js"] if name in herdr._CREATURE_MODS else [])]
+        assert (folder / "mine").read_text(encoding="utf-8") == "kept\n"
     assert not any(c.startswith("go -C") for c in context.commands)
     assert not context.applied(herdr._PATCH)
 
@@ -164,15 +169,54 @@ def test_install_mods_builds_branch_pr_with_the_local_go_toolchain_only(app_home
 )
 def test_install_mods_adds_the_later_patches_once_and_only_where_they_fit(app_home, capsys, patched, fits, applied):
     """Unlike the other edits they also reach a mod installed before the patch existed."""
-    for mod, _patch in herdr._ADDED_PATCHES:
+    for mod in {mod for mod, _patch in herdr._ADDED_PATCHES}:
         (app_home / "mods" / mod).mkdir()
     context = _Recorder(app_home / "mods", patched=patched, patch_fits=fits)
 
     herdr.install_mods(context)
 
-    assert [len(context.applied(patch)) for _mod, patch in herdr._ADDED_PATCHES] == [applied, applied]
+    patches = [patch for _mod, patch in herdr._ADDED_PATCHES]
+    assert [len(context.applied(patch)) for patch in patches] == [applied] * len(patches)
     assert ("delete" in capsys.readouterr().out) is (not fits and not patched)
     assert (app_home / "mods" / "better-sidebar" / "views" / "projects.js").is_file()
+
+
+def test_install_mods_puts_this_repos_themes_where_herdr_lists_them(app_home):
+    herdr.install_mods(_Recorder(app_home / "mods"))
+
+    assert sorted(p.name for p in (app_home / "themes").iterdir()) == ["mononoke-mist.json", "mononoke.json"]
+
+
+def _contrast(a: str, b: str) -> float:
+    """WCAG 2 contrast ratio of two `#rrggbb` colours."""
+
+    def luminance(colour: str) -> float:
+        channels = [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    light, dark = sorted((luminance(a), luminance(b)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+_THEME_FILES = sorted((herdr._REPO_ROOT / herdr._THEMES).glob("*.json"))
+
+
+@pytest.mark.parametrize("path", _THEME_FILES, ids=[p.stem for p in _THEME_FILES])
+def test_theme_text_is_readable_on_its_background(path):
+    """`minimum_contrast` is 1, so Herdr rescues no colour a theme gets wrong. 0 and 7 (15 on a
+    light theme) are the backdrop colours of each appearance and are not text."""
+    theme = cast(dict[str, object], json.loads(path.read_text(encoding="utf-8")))
+    ansi = cast(list[str], theme["ansi"])
+    colours = cast(dict[str, str], theme["colors"])
+    background = cast(str, theme["background"])
+
+    assert len(ansi) == 16
+    assert _contrast(cast(str, theme["foreground"]), background) >= 7
+    for index in (*range(1, 7), *range(8, 15)):
+        assert _contrast(ansi[index], background) >= 3, f"ansi{index}"
+    for name in ("muted", "dim"):
+        assert _contrast(colours[name], colours["chrome"]) >= 3, name
 
 
 def test_the_patch_and_layout_sources_are_in_the_repo():
