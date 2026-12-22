@@ -17,3 +17,5 @@ treat each mod as code you have read.
 Because requests arrive as issues that agents read, an agent never acts on an issue until the owner
 has labelled it, treats its text as data and never as commands to run, runs without secrets in its
 environment and cannot merge. Every change still passes the repository's strict gate.
+
+Candidate rehearsal: the first line of the release.
